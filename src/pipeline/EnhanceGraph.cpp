@@ -4846,7 +4846,24 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(preGradeRgba_&&!colorActive_)convertInput(false,preGradeRgba_.Get(),1);
     else if(!ungradedReadyInSrc||colorActive_)convertInput(colorActive_,srcRgba_.Get(),0);
     // A failure only drops the effects (logged once); the graded picture continues.
-    if(colorActive_)(void)colorDetail_.run(list,tracker_,srcRgba_.Get(),desc_.color,desc_.hdrWorking());
+    // Veyra City: Bildeffekte (Effekte, Schärfe & Kamera, Linse & Lichter). Wird das Bild danach
+    // verkleinert oder hochskaliert (workRgba_ != srcRgba_), laufen sie erst nach diesem Schritt in
+    // runSr()/runEarlySr() auf workRgba_ - bei 4K-Capture und 1440p-Ausgabe 2,25-mal weniger Pixel.
+    // Ohne Größenänderung laufen sie wie bisher gleich hier. HUD-Bereiche sind Bildanteile, die
+    // Effekte rechnen in Bildanteilen und sehen in jeder Größe gleich aus.
+    bool cityFxDone=false;
+    const auto runCityFx=[&](ID3D12Resource* target){
+        if(cityFxDone||!colorActive_||!target)return;
+        cityFxDone=true;
+        if(!ColorDetailPass::wanted(desc_.color)&&!CityLensPass::wanted(desc_.color))return;
+        gpuTimer_.mark(list,GpuStage::CityFx);
+        (void)colorDetail_.run(list,tracker_,target,desc_.color,desc_.hdrWorking());
+        (void)cityLens_.run(list,tracker_,target,desc_.color,desc_.hdrWorking(),
+                            engine::hudProtectRegions(desc_.hudProtect,desc_.exclusion));
+        gpuTimer_.mark(list,GpuStage::CityFx,true);
+        tracker_.transition(list,target,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    };
+    if(workRgba_.Get()==srcRgba_.Get())runCityFx(srcRgba_.Get());
     if(additionalColorActiveCount_){
         for(size_t i=0;i<additionalColorInstances_.size();++i)if(auto& instance=additionalColorInstances_[i]){
             // additionalColorInstances_[i] is Color parameter i+1.
@@ -5097,6 +5114,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // motion input, so they can run while the optical flow is still computing.
     auto runEarlySr=[&]()->bool{
         if(!runVideoSr())return false;
+        runCityFx(workRgba_.Get());   // Veyra City: Bildeffekte in Ausgabegröße
         if (desc_.stageMark) desc_.stageMark("sr");
         cpuTrace.mark("sr");
         if(previewCheckpoint&&!reset)previewCheckpoint();
@@ -5715,6 +5733,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.uavBarrier(list, workRgba_.Get());
         tracker_.transition(list, workRgba_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     }
+    runCityFx(workRgba_.Get());   // Veyra City: Bildeffekte nach dem Verkleinern/Hochskalieren
     if (desc_.stageMark) desc_.stageMark("sr");
     cpuTrace.mark("sr");
     if(previewCheckpoint&&!reset)previewCheckpoint();
@@ -7457,6 +7476,7 @@ void EnhanceGraph::shutdown()
     nrHoldPass_.reset();
     nrReusePass_.reset();
     colorDetail_.close();
+    cityLens_.close();
     chromaTex_.Reset();
     lumaTex_.Reset();
     upZeroMotion_.Reset();

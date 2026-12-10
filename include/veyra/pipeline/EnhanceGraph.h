@@ -5,6 +5,7 @@
 #include "veyra/engine/BackendRecovery.h"
 #include "veyra/pipeline/ColorGradeTables.h"
 #include "veyra/pipeline/ColorGradeInstance.h"
+#include "veyra/pipeline/CityLensPass.h"   // Veyra City: Linse & Lichter
 #include "veyra/pipeline/AntiAliasPass.h"
 #include "veyra/pipeline/BeautyPass.h"
 #include "veyra/pipeline/HudLock.h"
@@ -1273,6 +1274,8 @@ private:
     std::string nrReuseIneligibility() const;
     // 纹理 / 清晰度 / 去朦胧 of the list grade fused into input conversion (srcRgba_).
     ColorDetailPass colorDetail_;
+    // Veyra City: Linse & Lichter und die experimentellen Effekte, direkt nach colorDetail_.
+    CityLensPass cityLens_;
     // The texture the rest of the graph reads as "the NR result". Without the
     // stabiliser this is residualRgba_; with it, the stabilised copy the pass
     // produces. Set once per frame, read by the SR/FG/tail bindings below.

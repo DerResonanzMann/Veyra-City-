@@ -18,6 +18,18 @@ Item {
     // A containing parameter widget can opt in without changing non-parameter sliders.
     property bool resettable: parent && typeof parent.sliderResetEnabled !== "undefined" && parent.sliderResetEnabled
     property real defaultValue: 0
+    // Veyra City: an optional snap point with a marker on the rail (NaN = none).
+    property real detent: NaN
+    property real detentRange: 0
+    // Veyra City: weitere Einrastpunkte, jeder mit kleinem Strich auf der Leiste.
+    property var detents: []
+    // Veyra City: eingetippte Werte dürfen über das Regler-Ende hinaus bis hierhin gehen (NaN = Regler-Ende).
+    property real inputMax: NaN
+    readonly property real typedMax: isFinite(inputMax) ? Math.max(Math.max(from, to), inputMax) : Math.max(from, to)
+    // Without an explicit detent every resettable slider marks (and snaps to) its default value.
+    readonly property real snapValue: isFinite(detent) ? detent
+        : (resettable && defaultValue >= Math.min(from, to) && defaultValue <= Math.max(from, to)) ? defaultValue : NaN
+    readonly property real snapRange: detentRange > 0 ? detentRange : Math.abs(to - from) * 0.015
     // The value stays bound to its model on user input: the owner writes the new
     // value back in onMoved. Every slider in the app is model-bound; one that
     // owns its value outright sets false (the binding then breaks on first use).
@@ -54,9 +66,12 @@ Item {
     // inputScale converts to the unit the page shows (100 for a 0–1 volume shown as %).
     property bool editable: true
     property real inputScale: 1
+    // Veyra City: zwei Nachkommastellen überall (Zahlenfeld und Eingabe); ganze Zahlen nur bei
+    // Reglern mit ganzzahligem Raster (stepSize >= 1), sehr kleine Bereiche bekommen drei.
     property int inputDecimals: {
+        if (stepSize >= 1) return 0
         const span = Math.abs(to - from) * inputScale
-        return span >= 50 ? 0 : span >= 2 ? 1 : span >= 0.2 ? 2 : 3
+        return span >= 0.2 ? 2 : 3
     }
     readonly property bool editing: editor.visible
     function focusEditor() {
@@ -66,7 +81,8 @@ Item {
     }
     function openEditor() {
         if (!editable || !enabledControl) return
-        editorInput.text = Number((value * inputScale).toFixed(inputDecimals)).toString()
+        // Veyra City: keep the real value (15.6 stays 15.6) instead of rounding to the display decimals.
+        editorInput.text = Number((value * inputScale).toFixed(Math.max(inputDecimals, 4))).toString()
         editor.visible = true
         if (slider.Window.window) slider.Window.window.requestActivate()
         focusEditor()
@@ -87,7 +103,7 @@ Item {
         if (apply) {
             const typed = Number(editorInput.text.trim().replace(",", "."))
             if (editorInput.text.trim().length > 0 && isFinite(typed))
-                commitValue(Math.max(Math.min(from, to), Math.min(Math.max(from, to), typed / inputScale)))
+                commitValue(Math.max(Math.min(from, to), Math.min(typedMax, typed / inputScale)))
         }
         // Losing focus to another editor must not steal it back. Clear hidden
         // typing focus on explicit confirmation/cancel instead of reopening it.
@@ -103,7 +119,7 @@ Item {
     // At most a tenth of the range, so a narrow range (0.005–0.10) still has
     // steps instead of jumping from end to end.
     readonly property real keyStep: Math.max(stepSize, Math.min(
-        Math.max(Number(typeof veyra !== "undefined" && veyra.preferences ? (veyra.preferences.sliderKeyStep || 0.1) : 0.1), (to - from) / 1000),
+        Math.max(Number(typeof veyra !== "undefined" && veyra.preferences ? (veyra.preferences.sliderKeyStep || 0.01) : 0.01), (to - from) / 1000),
         (to - from) / 10))
     function nudge(direction) {
         // Snap to the step grid counted from `from` (so 0.1 steps do not drift into
@@ -156,6 +172,29 @@ Item {
         span: track.width
         spanX: x
     }
+    // Veyra City: Striche der weiteren Einrastpunkte.
+    Repeater {
+        model: slider.to > slider.from ? slider.detents : []
+        delegate: Rectangle {
+            required property var modelData
+            // Gleich wie der Strich am Standardwert.
+            width: 2; height: Theme.sliderKnob + 10; radius: 1
+            anchors.verticalCenter: track.verticalCenter
+            x: track.width * Math.max(0, Math.min(1, (Number(modelData) - slider.from) / (slider.to - slider.from))) - width / 2
+            color: Theme.t1
+            opacity: 0.9
+        }
+    }
+    // Veyra City: the detent marker.
+    Rectangle {
+        visible: isFinite(slider.snapValue) && slider.to > slider.from
+        // A line taller than the knob: still visible when the knob sits on it.
+        width: 2; height: Theme.sliderKnob + 10; radius: 1
+        anchors.verticalCenter: track.verticalCenter
+        x: track.width * Math.max(0, Math.min(1, (slider.snapValue - slider.from) / (slider.to - slider.from))) - width / 2
+        color: Theme.t1
+        opacity: 0.9
+    }
     Rectangle {
         id: knob
         width: Theme.sliderKnob
@@ -195,7 +234,11 @@ Item {
     height: parent.height
     // The value at a rail position (track pixels, clamped to the rail).
     function valueAt(x) {
-        return slider.from + (Math.max(0, Math.min(track.width, x)) / track.width) * (slider.to - slider.from)
+        const v = slider.from + (Math.max(0, Math.min(track.width, x)) / track.width) * (slider.to - slider.from)
+        // Veyra City: snap onto the detent / default value when dragged close to it.
+        if (isFinite(slider.snapValue) && Math.abs(v - slider.snapValue) <= slider.snapRange) return slider.snapValue
+        for (let i = 0; i < slider.detents.length; ++i) if (Math.abs(v - slider.detents[i]) <= slider.snapRange) return slider.detents[i]
+        return v
     }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor; enabled: slider.enabledControl }
     DragHandler {
@@ -212,8 +255,22 @@ Item {
         // drag threshold; activeTranslation starts at activation and can be zero
         // for that move.
         property real startX: 0
+        // Veyra City: Shift held = fine adjustment (a tenth of the normal speed).
+        property bool fine: false
+        property real fineX: 0
+        property real fineValue: 0
         function updateDragValue() {
-            slider.dragValue = trackInput.valueAt(startX + centroid.position.x - centroid.pressPosition.x)
+            const dx = centroid.position.x - centroid.pressPosition.x
+            const span = slider.to - slider.from
+            if ((centroid.modifiers & Qt.ShiftModifier) && span !== 0) {
+                if (!fine) { fine = true; fineX = dx; fineValue = slider.dragValue }
+                const v = fineValue + (dx - fineX) / Math.max(1, track.width) * span * 0.1
+                slider.dragValue = Math.max(Math.min(slider.from, slider.to), Math.min(Math.max(slider.from, slider.to), v))
+            } else {
+                // Shift let go: carry on from where the fine drag left the knob.
+                if (fine) { fine = false; startX = track.width * (slider.dragValue - slider.from) / span - dx }
+                slider.dragValue = trackInput.valueAt(startX + dx)
+            }
             if (!slider.valueFromModel) slider.value = slider.dragValue
             if (slider.live && !liveTimer.running) liveTimer.start()
         }
@@ -221,6 +278,7 @@ Item {
         onActiveChanged: {
             dragState.held = active
             if (active) {
+                fine = false
                 // The threshold-crossing move may be the only move in a quick
                 // drag. Apply it now, using the value captured at press time.
                 updateDragValue()

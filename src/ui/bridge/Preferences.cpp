@@ -1,11 +1,14 @@
 // QML bridge: Preferences responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/engine/ColorSettings.h"   // Veyra City: Linse & Lichter (gtaFx_*)
 #include "veyra/ui/InterfaceRenderer.h"
 #include "../LoginStartup.h"
 #include "../GameSubController.h"
 #include "../GameSubSubtitlePolicy.h"
 #include "../LiveTranslation.h"
 #include <QColor>
+#include <QJSValue>
+#include <cmath>
 #include <QWindow>
 #include "veyra/ngx/AnrProvider.h"
 #include "veyra/gfx/AmfFrcBackend.h"
@@ -400,6 +403,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         // cap (0 keeps the presented rate).
         {"recordBitrateMbps", {0, 400}},
         {"recordFps", {0, 240}},
+        // Veyra City: Auflösung der Aufnahmen und Screenshots (Bildhöhe; 0 = wie gezeigt).
+        {"recordHeight", {0, 2160}},
+        {"screenshotHeight", {0, 2160}},
         {"recordSplitSeconds", {0, 86400}},
         {"recordSplitMiB", {0, 1048576}},
         // 设置 → 播放 → 二次编码: 0 off, 1 quarter-resolution first pass, 2 full.
@@ -411,7 +417,19 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgFlowResolution", {540, 1080}},
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
-        {"nisSharpness", {0, 100}}};
+        {"nisSharpness", {0, 100}},
+        // Veyra City: darkening of the background picture, see-through boxes (percent).
+        {"cityDim", {0, 90}},
+        {"gtaLookStrength", {0, 100}},
+        {"boxTransparency", {0, 90}},
+        {"panelTransparency", {0, 95}},
+        // Veyra City: size of the top bar (percent).
+        {"dockScale", {80, 160}},
+
+        // Veyra City: thickness of the borders (px).
+        {"borderWidth", {0, 5}},
+        // Veyra City: Vergleich - Beschriftung im Bild (0 aus, 1..3 Stil).
+        {"compareLabels", {0, 3}}};
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
@@ -419,10 +437,37 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "fgAntiFlicker", "amdFlowPyramid", "amdFlowObject",
                                    "vfgPerfOptimized", "fsr4Win10Unlock", "autoWindowsHdr", "proMetersCollapsed",
+                                   // Veyra City: the GTA VI background picture.
+                                   "cityBackground",
+                                   // Veyra City: GTA-HUD-Schutz (master + one switch per HUD element).
+                                   "gtaHud", "gtaHudStatus", "gtaHudCompass", "gtaHudMoney", "gtaHudMap",
+                                   // Veyra City: GTA-VI-Looks - Gruppen auf-/zugeklappt.
+                                   "gtaOpenEffects", "gtaOpenLight", "gtaOpenLut", "gtaOpenLens", "gtaOpenExperimental", "gtaOpenWanted",
+                                   // Veyra City: Feinregler einzelner Effekte auf-/zugeklappt.
+                                   "gtaOpenFx_bloom", "gtaOpenFx_ghosts", "gtaOpenFx_halo", "gtaOpenFx_star", "gtaOpenFx_rays", "gtaOpenFx_police", "gtaOpenFx_els", "gtaOpenFx_punch", "gtaOpenFx_combat", "gtaOpenFx_hit", "gtaOpenFx_marker", "gtaOpenFx_search", "gtaFold_looks", "gtaFold_hud", "gtaFold_wanted", "gtaFold_combat", "gtaFxInit107", "gtaWantedInit", "gtaCombatInit", "gtaFxInit106",
+                                   // Veyra City: Vergleich - waagerecht teilen, Trennlinie immer zeigen.
+                                   "compareHorizontal", "compareLineAlways", "compareRotate",
                                    // Node canvas: left-drag pan for a keyboard or trackpad with no middle button.
                                    "nodeHandPan"};
+    // Veyra City: Kommawerte (Look-Stärke, Schärfe, Bloom: 0 = aus, 1 = Standard, bis 10).
+    static const QHash<QString, std::pair<double, double>> realRanges{
+        {"gtaLookAmount", {0, 100}}, {"comparePause", {0, 10}}, {"compareAngle", {0, 360}}, {"gtaFxSharpen", {0, 100}}, {"gtaFxBloom", {0, 100}}, {"gtaFxBloomThreshold", {0, 1}}};
     QVariant stored;
-    if (ranges.contains(key)) {
+    // Veyra City: Linse & Lichter / Experimentell - "gtaFx_<Name>" mit dem Bereich des Effekts.
+    const engine::ColorLensSpec* lensSpec = nullptr;
+    if (key.startsWith(QLatin1String("gtaFx_")))
+        for (const auto& spec : engine::kColorLensSpecs)
+            if (key.mid(6) == QLatin1String(spec.name)) lensSpec = &spec;
+    if (lensSpec) {
+        bool ok = false; const double v = value.toDouble(&ok);
+        if (!ok || !std::isfinite(v) || v < lensSpec->minimum || v > lensSpec->maximum) return false;
+        stored = std::round(v * 10000.0) / 10000.0;
+    } else if (realRanges.contains(key)) {
+        bool ok = false; const double v = value.toDouble(&ok);
+        const auto [low, high] = realRanges.value(key);
+        if (!ok || !std::isfinite(v) || v < low || v > high) return false;
+        stored = std::round(v * 10000.0) / 10000.0;
+    } else if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);
         const auto [low, high] = ranges.value(key);
         if (!ok || n < low || n > high) return false;
@@ -470,7 +515,20 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = v;
     } else if (key == QLatin1String("accent")) {
         const QString v = value.toString();
-        if (v != QLatin1String("orange") && v != QLatin1String("white")) return false;
+        // Veyra City adds five GTA VI colours.
+        static const QStringList accents{"orange", "white", "pink", "sunset", "lavender", "ocean", "peach"};
+        if (!accents.contains(v)) return false;
+        stored = v;
+    } else if (key == QLatin1String("dockPosition")) {
+        // Veyra City: where the top bar sits.
+        const QString v = value.toString();
+        if (v != QLatin1String("left") && v != QLatin1String("center") && v != QLatin1String("right")) return false;
+        stored = v;
+    } else if (key == QLatin1String("boxColor") || key == QLatin1String("borderColor") || key == QLatin1String("panelColor")) {
+        // Veyra City: tint of the boxes / their borders ("default" = the palette's own).
+        const QString v = value.toString();
+        static const QStringList colours{"default", "orange", "white", "pink", "sunset", "lavender", "ocean", "peach"};
+        if (!colours.contains(v)) return false;
         stored = v;
     } else if (key == QLatin1String("backdrop")) {
         bool ok = false; const int n = value.toInt(&ok);
@@ -537,9 +595,47 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const auto id = value.toString().trimmed().toCaseFolded();
         if (!id.isEmpty() && !findFullscreenDisplay(id)) return false;
         stored = id;
+    } else if (key == QLatin1String("gtaLook")) {
+        static const QStringList looks{"", "sunset", "neon", "cinematic", "real", "nr", "nrSoft", "nrStrong"};
+        // Veyra City: eigene Looks als "custom:<Name>".
+        const QString look = value.toString();
+        if (!looks.contains(look) && !(look.startsWith(QLatin1String("custom:")) && look.size() > 7 && look.size() <= 7 + 48)) return false;
+        stored = value.toString();
+    } else if (key == QLatin1String("gtaHudRegions")) {
+        // Veyra City: own HUD-Schutz regions (max 4): name, shape, centre/size, scale, rounding, colour.
+        QVariant raw = value;
+        if (raw.canConvert<QJSValue>()) raw = raw.value<QJSValue>().toVariant();
+        const auto list = raw.toList();
+        if (list.size() > 4) return false;
+        static const QStringList shapes{"rect", "round", "circle", "oval", "triangle"};
+        static const QStringList colours{"red", "pink", "sunset", "lavender", "ocean", "peach", "orange", "white"};
+        QVariantList clean;
+        for (const auto& item : list) {
+            const auto m = item.toMap();
+            QVariantMap o;
+            const QString shape = m.value("shape").toString(), colour = m.value("color").toString();
+            if (!shapes.contains(shape) || !colours.contains(colour)) return false;
+            for (const char* k : {"cx", "cy", "w", "h"}) {
+                bool ok = false; const double v = m.value(k).toDouble(&ok);
+                if (!ok || !std::isfinite(v) || v < 0 || v > 1) return false;
+                o[k] = v;
+            }
+            bool ok = false;
+            const double scale = m.value("scale").toDouble(&ok);
+            if (!ok || !std::isfinite(scale) || scale < 0 || scale > 200) return false;
+            const double radius = m.value("radius").toDouble(&ok);
+            if (!ok || !std::isfinite(radius) || radius < 0 || radius > 50) return false;
+            o["name"] = m.value("name").toString().left(40);
+            o["shape"] = shape; o["color"] = colour; o["scale"] = scale; o["radius"] = radius;
+            o["on"] = m.value("on", true).toBool();
+            o["sym"] = m.value("sym", true).toBool();
+            o["lock"] = m.value("lock", false).toBool();
+            clean << o;
+        }
+        stored = clean;
     } else if (key == QLatin1String("windowSize")) {
         const QString v = value.toString();
-        static const QStringList sizes{"1280x800", "1600x1000", "1920x1200", "last"};
+        static const QStringList sizes{"1280x800", "1600x1000", "1920x1200", "1920x1080", "2560x1440", "3840x2160", "maximized", "last"};
         if (!sizes.contains(v)) return false;
         stored = v;
     } else {
@@ -635,7 +731,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
     static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc", "recordCfr",
-                                        "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack", "recordMultipass"};
+                                        "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack", "recordMultipass", "recordHeight"};
     if (replayKeys.contains(key)) syncReplay();
     if(key==QLatin1String("hdrFgCompatibility")){
         impl_->presentation.hdrFgCompatibility=impl_->prefBool("hdrFgCompatibility",false);

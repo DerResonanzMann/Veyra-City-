@@ -182,7 +182,14 @@ bool apply(const QString& code) {
     if (active) { QCoreApplication::removeTranslator(active.get()); active.reset(); }
     cache.clear();
     currentCode = QStringLiteral("zh-CN");
-    if (code == QStringLiteral("zh-CN")) { veyra::log::info("i18n", "interface language zh-CN (source)"); return true; }
+    if (code == QStringLiteral("zh-CN")) {
+        // Veyra City: die eigenen Texte sind auf Deutsch geschrieben und haben im Katalog eine
+        // "zh-CN"-Übersetzung; nur diese werden geladen, alles andere bleibt im Original.
+        active = load(code);
+        if (active) QCoreApplication::installTranslator(active.get());
+        veyra::log::info("i18n", "interface language zh-CN (source)");
+        return true;
+    }
     active = load(code);
     if (!active) return false;
     QCoreApplication::installTranslator(active.get());

@@ -525,8 +525,8 @@ VPage {
                                 { k: qsTr("输入"), v: veyra.sourceSummary, hi: false, tip: "" },
                                 { k: qsTr("输出"), v: veyra.outputSummary.length > 0 ? veyra.outputSummary : qsTr("未测"), hi: false, tip: "" },
                                 { k: veyra.submitFpsLabel, v: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测"), hi: false, tip: "" },
-                                { k: qsTr("上屏"), v: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(1) : "—", hi: true, tip: veyra.scanoutFpsHint },
-                                { k: qsTr("1% low"), v: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(1) : "—", hi: false, tip: veyra.scanoutLowFpsHint },
+                                { k: qsTr("上屏"), v: veyra.scanoutFpsKnown ? (veyra.scanoutEstimated ? "≈ " : "") + veyra.scanoutFps.toFixed(1) : "—", hi: true, tip: veyra.scanoutFpsHint },
+                                { k: qsTr("1% low"), v: veyra.scanoutLowFpsKnown ? (veyra.scanoutEstimated ? "≈ " : "") + veyra.scanoutLowFps.toFixed(1) : "—", hi: false, tip: veyra.scanoutLowFpsHint },
                                 { k: qsTr("待呈现"), v: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测"), hi: false, tip: "" }
                             ]
                             delegate: RowLayout {
@@ -862,6 +862,7 @@ VPage {
                                 objectName: "node-out-volume"
                                 Layout.fillWidth: true
                                 from: 0; to: veyra.maximumVolume; value: veyra.volume; inputScale: 100
+                                detent: 1   // Veyra City: Strich am Standardwert
                                 valueFromModel: true; defaultValue: 1
                                 onMoved: value => veyra.volume = value
                             }
@@ -893,6 +894,7 @@ VPage {
                                 Layout.fillWidth: true
                                 center: true
                                 from: -250; to: 250; value: veyra.audioOffsetMs
+                                detent: 0   // Veyra City: Strich am Standardwert
                                 onMoved: value => veyra.audioOffsetMs = Math.round(value)
                             }
                             VSliderValue { slider: nodeOffset; text: veyra.audioOffsetMs + " ms"; color: Theme.t2; pixelSize: 10 }

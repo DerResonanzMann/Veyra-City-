@@ -448,7 +448,7 @@ VPage {
         visible: !root.compact || root.compactTab === 1
         radius: Theme.rCard
         color: Theme.card
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.stroke
         // 入点 / 出点 (user request 2026-09-29): play or scrub to a spot, then
         // mark it. One timeline shows the playhead, the kept range and both marks.

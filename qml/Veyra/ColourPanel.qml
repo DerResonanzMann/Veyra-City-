@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
+import "CityLooks.js" as CityLooks
 
 // Shared by list and node inspectors: the bridge selects the actual Color node.
 ColumnLayout {
@@ -21,6 +22,9 @@ ColumnLayout {
     // Node cards (N2): only the groups, all folded, each with its item count;
     // the card header carries the switch.
     property bool compact:false
+    // Veyra City: die obere Karte (Schalter, Halten für Original, Position) - im Listen-Reiter
+    // Bildqualität aus, dort steht sie als "Look-Steuerung" im GTA-VI-Tab.
+    property bool showTop:true
     // The tab redraw staggers this column's cards (ProPage M31).
     readonly property Item sectionColumn:panel
     readonly property var sectionCounts:[6,4,1,1,3,7,3,3]
@@ -127,7 +131,8 @@ ColumnLayout {
                     trackGradient:key==="temperature"?temperatureTrack:key==="tint"?tintTrack:
                         key==="vibrance"?vibranceTrack:key==="saturation"||key==="calibrationHue.0"?saturationTrack:
                         key==="calibrationHue.1"?greenCalibrationTrack:key==="calibrationHue.2"?blueCalibrationTrack:null
-                    onMoved:value=>panel.api.setColourParameter(key,Math.round(value/spec.step)*spec.step)
+                    // Veyra City: zwei Nachkommastellen statt des groben Rasters.
+                    onMoved:value=>panel.api.setColourParameter(key,Math.round(value/Math.min(spec.step,0.01))*Math.min(spec.step,0.01))
                 }
                 VSliderValue {
                     id: parameterValue
@@ -135,7 +140,7 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(40, implicitWidth)
                     slider:paramSlider
-                    text:panel.valueFor(key).toFixed(spec.step<1?2:0)
+                    text:panel.valueFor(key).toFixed(2)
                 }
             }
         }
@@ -145,7 +150,7 @@ ColumnLayout {
     Rectangle {
         id: colourTop
         objectName:"colour-top"
-        visible:!panel.compact
+        visible:!panel.compact&&panel.showTop
         Layout.fillWidth:true
         implicitHeight:topCol.implicitHeight+10
         radius:12
@@ -242,135 +247,158 @@ ColumnLayout {
                     onClicked:panel.api.resetColourGroup(-1)
                 }
             }
-        }
-    }
-    VRow {
-        visible: !panel.compact
-        label: qsTr("调色位置")
-        VSeg {
-            objectName: "colour-nr-placement"
-            options: [{id:"pre",label:qsTr("NR 前")},{id:"post",label:qsTr("NR 后")}]
-            current: panel.state.afterNr ? "post" : "pre"
-            onPicked: id => panel.api.setColourAfterNr(id === "post")
-        }
-    }
-    // Colour presets: one Color node's settings (ColorLookStore), not the
-    // whole-chain presets. Applying one replaces this instance only.
-    VRow {
-        visible:!panel.compact
-        label:qsTr("颜色预设")
-        VSelect {
-            objectName:"colour-look-select"
-            implicitWidth:170
-            value:panel.api.colourLooks.length?qsTr("应用预设…"):qsTr("暂无颜色预设")
-            options:panel.api.colourLooks.map(l=>({id:String(l.index),label:l.name+(l.lut?" · LUT":"")}))
-            onPicked:id=>panel.api.applyColourLook(Number(id))
-        }
-    }
-    RowLayout {
-        visible:!panel.compact
-        Layout.fillWidth:true
-        spacing:6
-        NameField {
-            id:lookName
-            objectName:"colour-look-name"
-            Layout.fillWidth:true
-            placeholder:qsTr("新预设名称")
-            onAccepted:saveLook.clicked()
-        }
-        VButton {
-            id:saveLook
-            objectName:"colour-look-save"
-            text:qsTr("保存")
-            enabled:lookName.text.trim().length>0&&panel.state.index>=0
-            onClicked:{
-                const name=lookName.text.trim()
-                const exists=panel.api.colourLooks.some(l=>l.name===name)
-                const save=()=>{ if(panel.api.saveColourLook(name,exists))lookName.text="" }
-                // Saving under an existing name replaces that preset: ask first.
-                if(exists)lookConfirm.ask(qsTr("覆盖颜色预设「%1」？").arg(name),qsTr("原有的同名预设会被替换，无法撤销。"),qsTr("覆盖"),save)
-                else save()
-            }
-        }
-        VButton {
-            id:lookMore
-            objectName:"colour-look-more"
-            text:qsTr("管理");ghost:true
-            Accessible.name:qsTr("颜色预设 · 导入/导出/删除")
-            onClicked:lookMenu.openAt(lookMore,"down")
-        }
-        VMenu {
-            id:lookMenu
-            title:qsTr("颜色预设")
-            items:[{act:"import",label:qsTr("导入 .vpcolor…"),icon:"import"}]
-                .concat(panel.api.colourLooks.map(l=>({act:"export",look:l.index,label:qsTr("导出「")+l.name+"」…",icon:"upload"})))
-                .concat(panel.api.colourLooks.map(l=>({act:"delete",look:l.index,label:qsTr("删除「")+l.name+"」",icon:"trash"})))
-            onPicked:(i,item)=>{
-                if(item.act==="import")panel.api.importColourLookDialog()
-                else if(item.act==="export")panel.api.exportColourLookDialog(item.look)
-                else if(item.act==="delete"){
-                    const look=panel.api.colourLooks.find(l=>l.index===item.look)
-                    lookConfirm.askRemove(qsTr("颜色预设「%1」").arg(look?look.name:""),
-                        qsTr("预设文件会被删除，无法撤销。"),()=>panel.api.deleteColourLook(item.look))
+            // Veyra City: Position und Farb-Presets direkt in der Farbe-Karte.
+            VRow {
+                visible: !panel.compact
+                label: qsTr("调色位置")
+                VSeg {
+                    objectName: "colour-nr-placement"
+                    options: [{id:"pre",label:qsTr("NR 前")},{id:"post",label:qsTr("NR 后")}]
+                    current: panel.state.afterNr ? "post" : "pre"
+                    onPicked: id => panel.api.setColourAfterNr(id === "post")
                 }
             }
-        }
-        // Over the whole window: this panel also sits inside small node cards.
-        // The hidden holder keeps the box out of this layout until it is reparented.
-        Item {
-            visible:false
-            VConfirm {
-                id:lookConfirm
-                objectName:"colour-look-confirm"
-                parent:panel.Window.window?panel.Window.window.contentItem:null
-                glyph:"trash"
+            // Colour presets: one Color node's settings (ColorLookStore), not the
+            // whole-chain presets. Applying one replaces this instance only.
+            // Veyra City: Farb-Presets speichern/anwenden jetzt im GTA-VI-Tab (Vice-City-Looks → Eigene Looks).
+            VRow {
+                visible:false
+                label:qsTr("颜色预设")
+                VSelect {
+                    objectName:"colour-look-select"
+                    implicitWidth:170
+                    // Veyra City: die Vice-City-Looks stehen hier mit drin; eigene Presets sind die "Eigenen Looks" im GTA-VI-Tab.
+                    value:qsTr("应用预设…")
+                    options:CityLooks.looks.map(l=>({id:"city:"+l.id,label:"Vice City · "+l.name}))
+                        .concat(panel.api.colourLooks.map(l=>({id:String(l.index),label:l.name+(l.lut?" · LUT":"")})))
+                    onPicked:id=>{
+                        if(id.startsWith("city:")){
+                            const look=CityLooks.find(id.slice(5))
+                            if(look&&panel.api.applyCityLook(CityLooks.scaled(look.values,1))){
+                                panel.api.setPreference("gtaLook",look.id);panel.api.setPreference("gtaLookAmount",1)
+                            }
+                            return
+                        }
+                        const look=panel.api.colourLooks.find(l=>l.index===Number(id))
+                        if(panel.api.applyColourLook(Number(id))&&look){
+                            panel.api.setPreference("gtaLook","custom:"+look.name);panel.api.setPreference("gtaLookAmount",1)
+                        }
+                    }
+                }
             }
+            RowLayout {
+                visible:false
+                Layout.fillWidth:true
+                spacing:6
+                NameField {
+                    id:lookName
+                    objectName:"colour-look-name"
+                    Layout.fillWidth:true
+                    placeholder:qsTr("新预设名称")
+                    onAccepted:saveLook.clicked()
+                }
+                VButton {
+                    id:saveLook
+                    objectName:"colour-look-save"
+                    text:qsTr("保存")
+                    enabled:lookName.text.trim().length>0&&panel.state.index>=0
+                    onClicked:{
+                        const name=lookName.text.trim()
+                        const exists=panel.api.colourLooks.some(l=>l.name===name)
+                        const save=()=>{ if(panel.api.saveColourLook(name,exists))lookName.text="" }
+                        // Saving under an existing name replaces that preset: ask first.
+                        if(exists)lookConfirm.ask(qsTr("覆盖颜色预设「%1」？").arg(name),qsTr("原有的同名预设会被替换，无法撤销。"),qsTr("覆盖"),save)
+                        else save()
+                    }
+                }
+                VButton {
+                    id:lookMore
+                    objectName:"colour-look-more"
+                    text:qsTr("管理");ghost:true
+                    Accessible.name:qsTr("颜色预设 · 导入/导出/删除")
+                    onClicked:lookMenu.openAt(lookMore,"down")
+                }
+                VMenu {
+                    id:lookMenu
+                    title:qsTr("颜色预设")
+                    items:[{act:"import",label:qsTr("导入 .vpcolor…"),icon:"import"}]
+                        .concat(panel.api.colourLooks.map(l=>({act:"export",look:l.index,label:qsTr("导出「")+l.name+"」…",icon:"upload"})))
+                        .concat(panel.api.colourLooks.map(l=>({act:"delete",look:l.index,label:qsTr("删除「")+l.name+"」",icon:"trash"})))
+                    onPicked:(i,item)=>{
+                        if(item.act==="import")panel.api.importColourLookDialog()
+                        else if(item.act==="export")panel.api.exportColourLookDialog(item.look)
+                        else if(item.act==="delete"){
+                            const look=panel.api.colourLooks.find(l=>l.index===item.look)
+                            lookConfirm.askRemove(qsTr("颜色预设「%1」").arg(look?look.name:""),
+                                qsTr("预设文件会被删除，无法撤销。"),()=>panel.api.deleteColourLook(item.look))
+                        }
+                    }
+                }
+                // Over the whole window: this panel also sits inside small node cards.
+                // The hidden holder keeps the box out of this layout until it is reparented.
+                Item {
+                    visible:false
+                    VConfirm {
+                        id:lookConfirm
+                        objectName:"colour-look-confirm"
+                        parent:panel.Window.window?panel.Window.window.contentItem:null
+                        glyph:"trash"
+                    }
+                }
+            }
+            Item { implicitHeight: 6 }
         }
     }
+    // Veyra City: eigene Reihenfolge, LUT steckt jetzt in "Effekte".
+    // 0 Licht, 1 Farbe, 2 Kurven, 3 Mischer, 4 Farbkorrektur, 5 Kalibrieren, 6 LUT, 7 Effekte
+    // Veyra City: Effekte (Textur, Klarheit, Dunst, LUT) stehen jetzt im GTA-VI-Tab; in den kleinen
+    // Knoten-Karten (compact) bleiben sie, dort gibt es den GTA-Tab nicht.
+    readonly property var sectionOrder: compact ? [7, 1, 0, 4, 5, 3, 2] : [1, 0, 4, 5, 3, 2]
     Repeater {
-        model:8
+        model:panel.sectionOrder.length
         delegate:VAccordion {
             id: section
             required property int index
-            objectName:"colour-section-"+index
+            readonly property int sec: panel.sectionOrder[index]
+            objectName:"colour-section-"+sec
             Layout.fillWidth:true
-            title:panel.sections[index];glyph:"palette";hue:"#E0C341"
-            summary:panel.compact?panel.sectionCounts[index]+qsTr(" 项"):""
-            open:!panel.compact&&index<2
+            title:panel.sections[sec];glyph:"palette";hue:"#E0C341"
+            summary:panel.compact?panel.sectionCounts[sec]+qsTr(" 项"):""
+            open:!panel.compact&&[7,1,0,4].indexOf(sec)>=0   // Veyra City: Effekte, Farbe, Licht, Farbkorrektur offen
             enabledSwitch:false
             compactHeader:true
-            bypassed:index<7&&(panel.state.groupBypassMask&(1<<index))!==0
+            bypassed:sec<7&&(panel.state.groupBypassMask&(1<<sec))!==0
             headerLeadingActions: [
                 VButton {
-                    objectName:"colour-bypass-"+section.index
-                    visible:section.index<7
+                    objectName:"colour-bypass-"+section.sec
+                    visible:section.sec<7
                     icon:true;iconName:section.bypassed?"eyeoff":"eye"
                     ghost:true;implicitWidth:24;implicitHeight:24;radius:7
-                    Accessible.name:panel.sections[section.index]+(section.bypassed?qsTr(" · 恢复"):qsTr(" · 旁路"))
-                    onClicked:panel.api.setColourOption("groupBypassMask",panel.state.groupBypassMask^(1<<section.index))
+                    Accessible.name:panel.sections[section.sec]+(section.bypassed?qsTr(" · 恢复"):qsTr(" · 旁路"))
+                    onClicked:panel.api.setColourOption("groupBypassMask",panel.state.groupBypassMask^(1<<section.sec))
                 }
             ]
             headerActions: [
                 VButton {
-                    objectName:"colour-reset-"+section.index
+                    objectName:"colour-reset-"+section.sec
                     icon:true;iconName:"reset";ghost:true;implicitWidth:26;implicitHeight:26
-                    Accessible.name:panel.sections[section.index]+qsTr(" · 还原")
-                    onClicked:panel.api.resetColourGroup(section.index)
+                    Accessible.name:panel.sections[section.sec]+qsTr(" · 还原")
+                    onClicked:{panel.api.resetColourGroup(section.sec);if(section.sec===7)panel.api.resetColourGroup(6)}
                 }
             ]
             ParameterRows {
                 Layout.fillWidth:true
-                visible:section.index===0||section.index===1||section.index===7
-                keys:section.index===0?panel.light:section.index===1?panel.colour:
-                    section.index===7?["texture","clarity","dehaze"]:[]
+                visible:section.sec===0||section.sec===1||section.sec===7
+                keys:section.sec===0?panel.light:section.sec===1?panel.colour:
+                    section.sec===7?["texture","clarity","dehaze"]:[]
             }
             Text {
-                Layout.fillWidth:true;visible:section.index===1
+                Layout.fillWidth:true;visible:section.sec===1
                 text:qsTr("色温为相对值；采集卡没有拍摄白平衡。")
                 color:Theme.t3;font.pixelSize:11;wrapMode:Text.WordWrap
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===2&&panel.visible&&section.open;visible:active
+                Layout.fillWidth:true;active:section.sec===2&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 VSeg {
                     objectName:"colour-curve-mode"
@@ -387,7 +415,7 @@ ColumnLayout {
                 }
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===3&&panel.visible&&section.open;visible:active
+                Layout.fillWidth:true;active:section.sec===3&&panel.visible&&section.open;visible:active
                 sourceComponent:ColourMixer {
                 objectName:"colour-mixer"
                 state:panel.state
@@ -396,7 +424,7 @@ ColumnLayout {
                 }
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===4&&panel.visible&&section.open;visible:active
+                Layout.fillWidth:true;active:section.sec===4&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 GridLayout {
                     Layout.fillWidth:true;columns:2;columnSpacing:14;rowSpacing:14
@@ -419,12 +447,29 @@ ColumnLayout {
                 }
             }
             ParameterRows {
-                Layout.fillWidth:true;visible:section.index===5
-                keys:section.index===5?["calibrationShadowTint","calibrationHue.0","calibrationSaturation.0","calibrationHue.1","calibrationSaturation.1","calibrationHue.2","calibrationSaturation.2"]:[]
+                Layout.fillWidth:true;visible:section.sec===5
+                keys:section.sec===5?["calibrationShadowTint","calibrationHue.0","calibrationSaturation.0","calibrationHue.1","calibrationSaturation.1","calibrationHue.2","calibrationSaturation.2"]:[]
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===6&&panel.visible&&section.open;visible:active
+                Layout.fillWidth:true;active:section.sec===7&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
+                RowLayout {
+                    Layout.fillWidth:true;Layout.topMargin:8
+                    Text {
+                        Layout.fillWidth:true
+                        text:"LUT";color:Theme.t1
+                        font.family:Theme.fontUi;font.pixelSize:13;font.weight:Font.DemiBold
+                    }
+                    // Veyra City: LUT an/aus zum Vergleichen - schaltet den LUT-Teil um (Bypass), die Stärke bleibt.
+                    VSwitch {
+                        objectName:"colour-lut-enabled"
+                        checked:(panel.state.groupBypassMask&(1<<6))===0
+                        onToggled:checked=>{
+                            const m=panel.state.groupBypassMask
+                            panel.api.setColourOption("groupBypassMask",checked?(m&~(1<<6)):(m|(1<<6)))
+                        }
+                    }
+                }
                 VRow {
                     label:qsTr("LUT 文件")
                     VSelect {

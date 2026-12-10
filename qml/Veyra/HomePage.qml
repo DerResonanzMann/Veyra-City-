@@ -156,11 +156,24 @@ VPage {
                 Layout.alignment: Qt.AlignHCenter
                 visible: !Theme.dusk                    // the dusk wordmark says it
                 opacity: root.introHold ? 0 : 1
-                text: "Veyra NR Video"
+                text: "Veyra City"
                 color: Theme.t1
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsH1
                 font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+            }
+            // Veyra City: Untertitel unter dem Logo.
+            Text {
+                objectName: "home-city-tagline"
+                Layout.alignment: Qt.AlignHCenter
+                opacity: root.introHold ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: Theme.d(260) } }
+                text: qsTr("Custom Build - basiert auf Veyra %1 - Build for GTA VI").arg(veyra.version)
+                color: Theme.accent
+                font.family: Theme.fontUi
+                font.pixelSize: 15
+                font.letterSpacing: 1
+                font.weight: Font.DemiBold
             }
             Item {
                 id: sponsorLine

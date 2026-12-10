@@ -42,9 +42,9 @@ Popup {
           detail: qsTr("在「NR 画面增强」里添加一层。Veyra 对已采集的画面使用实验性神经渲染，增强光照、材质和视觉细节。") },
         { tab: "quality", target: "hdr", title: qsTr("SDR 转 HDR 在这里"),
           detail: qsTr("想把 SDR 画面转换为 HDR，可以在支持的显卡和 HDR 显示器上试用 RTX Video HDR。") },
-        { tab: "fg", target: "fg", title: qsTr("补帧在这里设置"),
+        { tab: "quality", target: "fg", title: qsTr("补帧在这里设置"),
           detail: qsTr("切到「补帧」，在这里选算法、倍率和档位。倍率决定每组原始画面之间生成多少帧。") },
-        { tab: "fg", target: "dedup", title: qsTr("打开自动去重"),
+        { tab: "quality", target: "dedup", title: qsTr("打开自动去重"),
           detail: qsTr("在「光流 · 运动估算」打开「去除重复帧」，下拉选「自动去除」。软件比较画面内容，跳过重复帧，让补帧用不同画面生成中间帧。游戏帧率波动时也按画面内容判断。") },
         { tab: "quality", target: "timing", title: qsTr("最后看帧率和耗时"),
           detail: qsTr("对照输入帧率、输出帧率和 GPU 耗时，看看设置能否稳定运行。全屏按 Home 可以看详细耗时。") }

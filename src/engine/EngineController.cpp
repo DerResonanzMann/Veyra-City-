@@ -953,7 +953,7 @@ constexpr std::array gpuTraceStageNames{
     "BeautyNode4","BeautyNode5","BeautyDetect","HudMask","HudRepair","HudMotion",
     "HudCompose1","HudCompose2","HudCompose3","HudCompose4","HudCompose5","HudCompose6","HudCompose7",
     "BorderGuard1","BorderGuard2","BorderGuard3","BorderGuard4","BorderGuard5","BorderGuard6","BorderGuard7",
-    "NrPrep","FgAntiFlicker"
+    "NrPrep","FgAntiFlicker","CityFx"
 };
 static_assert(gpuTraceStageNames.size()==size_t(diagnostics::GpuStage::Count));
 const char* frameTraceKind(pipeline::FrameKind kind){
@@ -2409,6 +2409,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // current; arming only the first one left every later graph
                 // unmeasured ("未测量" after any effect change, 2026-10-05).
                 graph->recordGpuTimings();
+                // Veyra City: the presenter is replaced too (prepared presenter swap when
+                // XeSS/FG opens). Re-arm it like the graph; arming only the first one left
+                // Ausgabe (Blit) and FG unmeasured in the GPU stage card.
+                presenter->recordGpuTimings();
                 for(const auto& sample:graph->takeGpuTimings())record(sample);
                 for(const auto& sample:presenter->takeGpuTimings(ctx.fence()))record(sample);
             };

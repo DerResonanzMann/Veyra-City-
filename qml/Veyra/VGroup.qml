@@ -20,7 +20,7 @@ Rectangle {
     Layout.fillWidth: true
     radius: 12
     color: Theme.card2
-    border.width: 1
+    border.width: Theme.boxBorder
     border.color: Theme.stroke
     // Rows carry their own vertical padding. A note, button or plain layout at
     // either end of the card does not, and sat on its border (导出 音轨 card,

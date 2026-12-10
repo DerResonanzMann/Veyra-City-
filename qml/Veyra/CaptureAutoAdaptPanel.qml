@@ -41,7 +41,7 @@ ColumnLayout {
         implicitHeight: body.implicitHeight + 24
         radius: 12
         color: Theme.card2
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.stroke2
 
         ColumnLayout {

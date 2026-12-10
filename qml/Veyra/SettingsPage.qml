@@ -19,7 +19,7 @@ VPage {
     property real topChromeInset: 0
     dragStripHeight: 56 + root.topChromeInset
 
-    property string section: "look"
+    property string section: "window"
     property bool hdrAdvancedExpanded: false
     // The shortcut row waiting for a new key ("" = none).
     property string capturingKey: ""
@@ -47,15 +47,16 @@ VPage {
     }
 
     readonly property var sections: [
-        { id: "look",   label: qsTr("外观"), icon: "palette" },
+        // Veyra City order.
         { id: "window", label: qsTr("启动与窗口"), icon: "appwin" },
+        { id: "look",   label: qsTr("外观"), icon: "palette" },
+        { id: "perf",   label: qsTr("性能与诊断"), icon: "gauge" },
         { id: "play",   label: qsTr("播放与解码"), icon: "play" },
         { id: "record", label: qsTr("录制与摄像机"), icon: "video" },
+        { id: "audio",  label: qsTr("音频"), icon: "vol" },
+        { id: "compat", label: qsTr("兼容"), icon: "monitor" },
         { id: "sub",    label: qsTr("字幕与翻译"), icon: "type" },
         { id: "gamesub", label: qsTr("游戏字幕增强"), icon: "cc" },
-        { id: "audio",  label: qsTr("音频"), icon: "vol" },
-        { id: "perf",   label: qsTr("性能与诊断"), icon: "gauge" },
-        { id: "compat", label: qsTr("兼容"), icon: "monitor" },
         { id: "ps5",   label: qsTr("PS5 串流"), icon: "gamepad" },
         { id: "xbox",  label: qsTr("Xbox 串流"), icon: "gamepad" },
         { id: "keys",  label: qsTr("快捷键"), icon: "zap" },
@@ -74,10 +75,10 @@ VPage {
         anchors.topMargin: 14 + root.topChromeInset
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
-        width: 220
+        width: 250
         radius: Theme.rCard
         color: Theme.card
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.stroke
 
         Flickable {
@@ -104,10 +105,14 @@ VPage {
                 delegate: Rectangle {
                     required property var modelData
                     Layout.fillWidth: true
-                    implicitHeight: 36
+                    implicitHeight: 40
                     radius: 9
-                    color: root.section === modelData.id ? Theme.card3
+                    // Veyra City: the selected entry looks like a text box (its colour,
+                    // see-through and border follow the text-box settings).
+                    color: root.section === modelData.id ? Theme.card2
                          : navHover.hovered ? Theme.tint(0.05) : "transparent"
+                    border.width: root.section === modelData.id ? Theme.boxBorder : 0
+                    border.color: Theme.stroke
                     Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                     // .setnav button: icon, 10px, label.
                     RowLayout {
@@ -119,7 +124,7 @@ VPage {
                         spacing: 10
                         VIcon {
                             name: modelData.icon
-                            size: 15
+                            size: 17
                             color: modelData.tint !== undefined ? modelData.tint : navLabel.color
                         }
                         Text {
@@ -130,8 +135,8 @@ VPage {
                             text: modelData.label
                             color: root.section === modelData.id ? Theme.t1 : Theme.t2
                             font.family: Theme.fontUi
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
                         }
                     }
                     ToolTip.visible: navHover.hovered && navLabel.truncated
@@ -148,7 +153,7 @@ VPage {
     Rectangle {
         id: bodyCard
         anchors.left: parent.left
-        anchors.leftMargin: 14 + 220 + 10
+        anchors.leftMargin: 14 + 250 + 10
         anchors.right: parent.right
         anchors.rightMargin: 14
         anchors.top: parent.top
@@ -157,7 +162,7 @@ VPage {
         anchors.bottomMargin: 14
         radius: Theme.rCard
         color: Theme.card
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.stroke
         clip: true
 
@@ -191,6 +196,90 @@ VPage {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                     }
+                    // Veyra City (custom build): GTA VI background, see-through boxes and colours.
+                    VGroup {
+                        VRow {
+                            label: qsTr("Veyra City Hintergrund")
+                            hint: qsTr("GTA VI Bild hinter der ganzen Oberfläche")
+                            VSwitch {
+                                objectName: "set-city-background"
+                                checked: veyra.preferences.cityBackground !== false
+                                onToggled: checked => veyra.setPreference("cityBackground", checked)
+                            }
+                        }
+                        VRow {
+                            visible: veyra.preferences.cityBackground !== false
+                            label: qsTr("Hintergrund abdunkeln")
+                            hint: qsTr("Mehr = dunkler, Text besser lesbar")
+                            value: Math.round(veyra.preferences.cityDim !== undefined ? veyra.preferences.cityDim : 65) + "%"
+                            VSlider {
+                                objectName: "set-city-dim"
+                                implicitWidth: 150
+                                from: 0; to: 90; stepSize: 1
+                                valueFromModel: true
+                                value: veyra.preferences.cityDim !== undefined ? veyra.preferences.cityDim : 65
+                                resettable: true; defaultValue: 65
+                                onMoved: v => veyra.setPreference("cityDim", Math.round(v))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("Transparenz der großen Flächen")
+                            hint: qsTr("Seitenfläche, Navigation, Seitenleiste · 0 = deckend")
+                            value: Math.round(veyra.preferences.panelTransparency !== undefined ? veyra.preferences.panelTransparency : 50) + "%"
+                            VSlider {
+                                objectName: "set-panel-transparency"
+                                implicitWidth: 150
+                                from: 0; to: 95; stepSize: 1
+                                valueFromModel: true
+                                value: veyra.preferences.panelTransparency !== undefined ? veyra.preferences.panelTransparency : 50
+                                resettable: true; defaultValue: 50
+                                onMoved: v => veyra.setPreference("panelTransparency", Math.round(v))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("Farbe der großen Flächen")
+                            hint: qsTr("Unabhängig von Akzent- und Kastenfarbe")
+                            CitySwatches { key: "panelColor" }
+                        }
+                        VRow {
+                            label: qsTr("Transparenz der Text-Kästen")
+                            hint: qsTr("Die Kästen mit den Einstellungen · 0 = deckend")
+                            value: Math.round(veyra.preferences.boxTransparency !== undefined ? veyra.preferences.boxTransparency : 15) + "%"
+                            VSlider {
+                                objectName: "set-box-transparency"
+                                implicitWidth: 150
+                                from: 0; to: 90; stepSize: 1
+                                valueFromModel: true
+                                value: veyra.preferences.boxTransparency !== undefined ? veyra.preferences.boxTransparency : 15
+                                resettable: true; defaultValue: 15
+                                onMoved: v => veyra.setPreference("boxTransparency", Math.round(v))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("Farbe der Text-Kästen")
+                            hint: qsTr("Unabhängig von Akzent- und Flächenfarbe")
+                            CitySwatches { key: "boxColor" }
+                        }
+                        VRow {
+                            label: qsTr("Dicke der Ränder")
+                            hint: qsTr("Rahmen um Flächen, Kästen und die Leiste · 0 = ohne Rand")
+                            value: (veyra.preferences.borderWidth !== undefined ? veyra.preferences.borderWidth : 1) + " px"
+                            VSlider {
+                                objectName: "set-border-width"
+                                implicitWidth: 150
+                                from: 0; to: 5; stepSize: 1
+                                valueFromModel: true
+                                value: veyra.preferences.borderWidth !== undefined ? veyra.preferences.borderWidth : 1
+                                resettable: true; defaultValue: 1
+                                onMoved: v => veyra.setPreference("borderWidth", Math.round(v))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("Farbe der Ränder")
+                            hint: qsTr("Rahmen um Flächen und Kästen")
+                            CitySwatches { key: "borderColor" }
+                        }
+                    }
                     Loader {
                         Layout.fillWidth: true
                         active: !!root.fullscreenBackground && root.section === "look"
@@ -210,8 +299,8 @@ VPage {
                                     { id: "light", label: qsTr("浅色") },
                                     { id: "dusk", label: qsTr("日落") }
                                 ]
-                                current: (veyra.preferences.palette === "light" || veyra.preferences.palette === "dusk")
-                                         ? veyra.preferences.palette : "classic"
+                                current: veyra.preferences.palette === "light" || veyra.preferences.palette === "classic"
+                                         ? veyra.preferences.palette : "dusk"
                                 onPicked: id => veyra.setPreference("palette", id)
                             }
                         }
@@ -242,6 +331,30 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("Größe der Leiste")
+                            hint: qsTr("Die kleine Leiste oben mit den Seiten-Symbolen")
+                            value: Math.round(veyra.preferences.dockScale !== undefined ? veyra.preferences.dockScale : 125) + "%"
+                            VSlider {
+                                objectName: "set-dock-scale"
+                                implicitWidth: 150
+                                from: 80; to: 160; stepSize: 5
+                                valueFromModel: true
+                                value: veyra.preferences.dockScale !== undefined ? veyra.preferences.dockScale : 125
+                                resettable: true; defaultValue: 125
+                                onMoved: v => veyra.setPreference("dockScale", Math.round(v))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("Position der Leiste")
+                            hint: qsTr("Oben links, in der Mitte oder rechts")
+                            VSeg {
+                                objectName: "set-dock-position"
+                                options: [{ id: "left", label: qsTr("Links") }, { id: "center", label: qsTr("Mitte") }, { id: "right", label: qsTr("Rechts") }]
+                                current: veyra.preferences.dockPosition || "center"
+                                onPicked: id => veyra.setPreference("dockPosition", id)
+                            }
+                        }
+                        VRow {
                             label: qsTr("页面切换栏")
                             hint: qsTr("平时隐藏；鼠标碰到窗口顶部时弹下来")
                             VSeg {
@@ -257,17 +370,23 @@ VPage {
                             // .swatch: two colour dots, the chosen one ringed and 1.12x.
                             Row {
                                 objectName: "set-accent"
-                                spacing: 10
+                                spacing: 14
                                 Repeater {
                                     model: [{ id: "orange", c: "#FF8A3D", lightC: "#E56717", tip: qsTr("橙色"), lightTip: qsTr("琥珀橙"), duskTip: qsTr("日落渐变") },
-                                            { id: "white", c: "#F3F3F5", lightC: "#1A1E28", tip: qsTr("白色光晕"), lightTip: qsTr("石墨黑"), duskTip: qsTr("白色光晕") }]
+                                            { id: "white", c: "#F3F3F5", lightC: "#1A1E28", tip: qsTr("白色光晕"), lightTip: qsTr("石墨黑"), duskTip: qsTr("白色光晕") },
+                                            // Veyra City: GTA VI colours.
+                                            { id: "pink", c: "#E2559C", lightC: "#E2559C", tip: "Vice Pink", lightTip: "Vice Pink", duskTip: "Vice Pink" },
+                                            { id: "sunset", c: "#F39A52", lightC: "#F39A52", tip: "Sunset Orange", lightTip: "Sunset Orange", duskTip: "Sunset Orange" },
+                                            { id: "lavender", c: "#A47FD8", lightC: "#A47FD8", tip: qsTr("Lavendel"), lightTip: qsTr("Lavendel"), duskTip: qsTr("Lavendel") },
+                                            { id: "ocean", c: "#4FB3C8", lightC: "#4FB3C8", tip: qsTr("Ozean-Türkis"), lightTip: qsTr("Ozean-Türkis"), duskTip: qsTr("Ozean-Türkis") },
+                                            { id: "peach", c: "#F7B79B", lightC: "#F7B79B", tip: qsTr("Pfirsich"), lightTip: qsTr("Pfirsich"), duskTip: qsTr("Pfirsich") }]
                                     delegate: Rectangle {
                                         id: swatch
                                         required property var modelData
-                                        readonly property bool on: (veyra.preferences.accent || "orange") === modelData.id
+                                        readonly property bool on: (veyra.preferences.accent || "ocean") === modelData.id
                                         objectName: "set-accent-" + modelData.id
                                         width: 24; height: 24; radius: 12
-                                        color: Theme.dusk ? "#FFF6FB" : Theme.light ? modelData.lightC : modelData.c
+                                        color: Theme.dusk && modelData.id === "white" ? "#FFF6FB" : Theme.light ? modelData.lightC : modelData.c
                                         gradient: Theme.dusk && modelData.id === "orange" ? sunset : undefined
                                         Gradient {
                                             id: sunset
@@ -279,6 +398,21 @@ VPage {
                                         border.color: on ? (Theme.light ? Theme.accent : "#FFFFFF") : (Theme.light ? Theme.stroke2 : "transparent")
                                         scale: on ? 1.12 : 1
                                         Behavior on scale { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
+                                        // Veyra City: deutlich sichtbare Auswahl - Ring mit Abstand und ein Haken.
+                                        Rectangle {
+                                            visible: parent.on
+                                            anchors.centerIn: parent
+                                            width: parent.width + 9; height: width; radius: width / 2
+                                            color: "transparent"
+                                            border.width: 2
+                                            border.color: Theme.t1
+                                        }
+                                        VIcon {
+                                            visible: parent.on
+                                            anchors.centerIn: parent
+                                            name: "check"; size: 12
+                                            color: (modelData.id === "white" && !Theme.light) || modelData.id === "peach" ? "#1A0D14" : modelData.id === "default" ? Theme.t1 : "#FFFFFF"
+                                        }
                                         HoverHandler { id: swHover; cursorShape: Qt.PointingHandCursor }
                                         TapHandler { onTapped: veyra.setPreference("accent", modelData.id) }
                                         ToolTip.visible: swHover.hovered
@@ -301,7 +435,7 @@ VPage {
                             VSeg {
                                 objectName: "set-slider-step"
                                 options: [{ id: "1", label: "1" }, { id: "0.1", label: "0.1" }, { id: "0.01", label: "0.01" }]
-                                current: String(veyra.preferences.sliderKeyStep !== undefined ? veyra.preferences.sliderKeyStep : 0.1)
+                                current: String(veyra.preferences.sliderKeyStep !== undefined ? veyra.preferences.sliderKeyStep : 0.01)
                                 onPicked: id => veyra.setPreference("sliderKeyStep", Number(id))
                             }
                         }
@@ -395,10 +529,14 @@ VPage {
                                     { id: "1280x800", label: "1280 × 800" },
                                     { id: "1600x1000", label: "1600 × 1000" },
                                     { id: "1920x1200", label: "1920 × 1200" },
+                                    { id: "1920x1080", label: "1920 × 1080 (Full HD)" },
+                                    { id: "2560x1440", label: "2560 × 1440 (QHD)" },
+                                    { id: "3840x2160", label: "3840 × 2160 (4K)" },
+                                    { id: "maximized", label: qsTr("Maximiert") },
                                     { id: "last", label: qsTr("记住上次大小") }
                                 ]
                                 options: sizes
-                                value: (sizes.find(o => o.id === (veyra.preferences.windowSize || "1600x1000")) || sizes[1]).label
+                                value: (sizes.find(o => o.id === (veyra.preferences.windowSize || "maximized")) || sizes[1]).label
                                 onPicked: id => veyra.setPreference("windowSize", id)
                             }
                         }
@@ -586,6 +724,17 @@ VPage {
                                 onPicked: id => veyra.setPreference("hdrScreenshotMode", id)
                             }
                         }
+                        // Veyra City: Auflösung der Screenshots (auch als kleiner Pfeil neben dem Screenshot-Knopf).
+                        VRow {
+                            label: qsTr("Screenshot-Auflösung")
+                            hint: qsTr("Original = so groß wie das Bild in Veyra; sonst wird es auf diese Höhe verkleinert oder vergrößert (Seitenverhältnis bleibt)")
+                            VSeg {
+                                objectName: "set-screenshot-height"
+                                options: [{ id: "0", label: qsTr("Original") }, { id: "480", label: "480p" }, { id: "720", label: "720p" }, { id: "900", label: "900p" }, { id: "1080", label: "1080p" }, { id: "1440", label: "1440p" }, { id: "2160", label: "4K" }]
+                                current: String(veyra.preferences.screenshotHeight || 0)
+                                onPicked: id => veyra.setPreference("screenshotHeight", Number(id))
+                            }
+                        }
                         VRow {
                             label: qsTr("截图保存位置")
                             hint: veyra.screenshotDirectory + (veyra.hdrScreenshotMode === "both"
@@ -667,6 +816,17 @@ VPage {
                                 options: [{ id: "0", label: qsTr("跟随") }, { id: "30", label: "30" }, { id: "60", label: "60" }, { id: "120", label: "120" }]
                                 current: String(veyra.recordingFpsLimit)
                                 onPicked: id => veyra.setPreference("recordFps", Number(id))
+                            }
+                        }
+                        // Veyra City: Auflösung der Aufnahmen und der Sofortwiederholung.
+                        VRow {
+                            label: qsTr("Aufnahme-Auflösung")
+                            hint: qsTr("Original = so groß wie das Bild in Veyra; sonst auf diese Höhe umgerechnet. Gilt ab der nächsten Aufnahme, die Sofortwiederholung startet neu")
+                            VSeg {
+                                objectName: "set-record-height"
+                                options: [{ id: "0", label: qsTr("Original") }, { id: "480", label: "480p" }, { id: "720", label: "720p" }, { id: "900", label: "900p" }, { id: "1080", label: "1080p" }, { id: "1440", label: "1440p" }, { id: "2160", label: "4K" }]
+                                current: String(veyra.preferences.recordHeight || 0)
+                                onPicked: id => veyra.setPreference("recordHeight", Number(id))
                             }
                         }
                         VRow {
@@ -1238,6 +1398,7 @@ VPage {
                                 implicitWidth: 150
                                 center: true
                                 from: -250; to: 250; value: veyra.audioOffsetMs; enabledControl: veyra.audioSyncMode === 1
+                                detent: 0   // Veyra City: Strich am Standardwert
                                 onMoved: veyra.audioOffsetMs = Math.round(value)
                             }
                         }
@@ -1248,6 +1409,7 @@ VPage {
                                 objectName: "settings-volume"
                                 implicitWidth: 150
                                 from: 0; to: veyra.maximumVolume; value: veyra.volume; inputScale: 100
+                                detent: 1   // Veyra City: Strich am Standardwert
                                 valueFromModel: true; defaultValue: 1
                                 onMoved: veyra.volume = value
                             }
@@ -1960,9 +2122,9 @@ VPage {
                         }
                         ColumnLayout {
                             spacing: 4
-                            VH1 { text: "Veyra" }
+                            VH1 { text: "Veyra City" }
                             Text {
-                                text: qsTr("版本 ") + veyra.version
+                                text: qsTr("Custom Build - basiert auf Veyra %1 - Build for GTA VI").arg(veyra.version)
                                 color: Theme.t2
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsBody
@@ -2111,6 +2273,33 @@ VPage {
                 }
 
                 Item { Layout.preferredHeight: 12 }
+            }
+        }
+
+        // Veyra City: Signatur unten rechts in jedem Reiter (außer "Über", dort steht sie schon).
+        RowLayout {
+            objectName: "set-city-signature"
+            // Nur wenn rechts neben dem Inhalt genug Platz ist, damit nichts verdeckt wird.
+            visible: root.section !== "about" && bodyCard.width - (body.x + body.width) > implicitWidth + 50
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 26
+            anchors.bottomMargin: 20
+            spacing: 14
+            Image {
+                source: Theme.logoImage
+                sourceSize.width: 64
+                fillMode: Image.PreserveAspectFit
+            }
+            ColumnLayout {
+                spacing: 2
+                VH2 { text: "Veyra City" }
+                Text {
+                    text: qsTr("Custom Build - basiert auf Veyra %1 - Build for GTA VI").arg(veyra.version)
+                    color: Theme.t2
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsSmall
+                }
             }
         }
     }

@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 #include "veyra/engine/ColorSettings.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 
@@ -15,8 +17,30 @@ namespace veyra::pipeline {
 // switching between these modes needs no graph rebuild.
 class ColorDetailPass {
 public:
-    static bool wanted(const engine::ColorSettings& settings) {
-        return settings.enabled && (settings.texture != 0 || settings.clarity != 0 || settings.dehaze != 0);
+    // Veyra City: effects switched off in the GTA VI tab (groupBypassMask bits) count as zero.
+    //   8 texture, 9 clarity, 10 dehaze, 11 sharpen, 12 bloom; 13 = whole Effekte group,
+    //   14 = whole Schärfe & Kamera group (sharpen), 15 = Linse & Lichter (bloom). The values themselves stay stored.
+    static engine::ColorSettings effective(const engine::ColorSettings& in) {
+        auto s = in;
+        const auto off = [&](unsigned bit) { return (in.groupBypassMask & (1u << bit)) != 0; };
+        if (off(13) || off(8)) s.texture = 0;
+        if (off(13) || off(9)) s.clarity = 0;
+        if (off(13) || off(10)) s.dehaze = 0;
+        if (off(14) || off(11)) s.sharpen = 0;
+        if (off(15) || off(12)) s.bloom = 0;   // Veyra City: Bloom gehört jetzt zu Linse & Lichter (15)
+        // Veyra City: Look-Stärke multipliziert alle Effekte; die Grundwerte bleiben gespeichert.
+        const float k = std::isfinite(in.effectScale) ? std::max(0.0f, in.effectScale) : 1.0f;
+        s.texture = std::clamp(s.texture * k, -100.0f, 100.0f);
+        s.clarity = std::clamp(s.clarity * k, -100.0f, 100.0f);
+        s.dehaze = std::clamp(s.dehaze * k, -100.0f, 100.0f);
+        s.sharpen *= k;
+        s.bloom *= k;
+        return s;
+    }
+    static bool wanted(const engine::ColorSettings& in) {
+        const auto settings = effective(in);
+        return settings.enabled && (settings.texture != 0 || settings.clarity != 0 || settings.dehaze != 0 ||
+                                    settings.sharpen != 0 || settings.bloom != 0);   // Veyra City
     }
     // `target` is an RGBA16F texture the grade just wrote; it is read and
     // rewritten in place. `hdrWorking` selects scRGB working units.

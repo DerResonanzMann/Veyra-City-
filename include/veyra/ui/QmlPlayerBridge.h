@@ -402,6 +402,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(double scanoutRepeats READ scanoutRepeats NOTIFY telemetryChanged)
     Q_PROPERTY(QString scanoutFpsHint READ scanoutFpsHint NOTIFY telemetryChanged)
     Q_PROPERTY(QString scanoutLowFpsHint READ scanoutLowFpsHint NOTIFY telemetryChanged)
+    // Veyra City: true while Anzeige / 1% low are estimated from the XeSS present pace.
+    Q_PROPERTY(bool scanoutEstimated READ scanoutEstimated NOTIFY telemetryChanged)
     Q_PROPERTY(double lateMs READ lateMs NOTIFY telemetryChanged)
     Q_PROPERTY(double lateP95Ms READ lateP95Ms NOTIFY telemetryChanged)
     Q_PROPERTY(QString metricsSummary READ metricsSummary NOTIFY telemetryChanged)
@@ -1154,6 +1156,7 @@ public:
     double scanoutRepeats() const;
     QString scanoutFpsHint() const;
     QString scanoutLowFpsHint() const;
+    bool scanoutEstimated() const;
     double lateMs() const;
     double lateP95Ms() const;
     QString metricsSummary() const;
@@ -1349,6 +1352,10 @@ public:
     Q_INVOKABLE bool setMaskFeather(bool hud,double pixels);
     Q_INVOKABLE bool removeMaskRegion(bool hud,int index);
     Q_INVOKABLE bool clearMaskRegions(bool hud);
+    // Veyra City: sets all mask regions at once (GTA-HUD-Schutz), source-normalized {left,top,right,bottom[,ellipse]}.
+    Q_INVOKABLE bool setMaskRegions(bool hud,const QVariantList& rects);
+    // Veyra City: shows one HUD region at a new place while a slider is dragged - overlay only, no pipeline rebuild.
+    Q_INVOKABLE bool previewMaskRegion(int index,const QVariantMap& rect);
     Q_INVOKABLE bool setStabilizerParameter(int index,const QString& key,double value);
     Q_INVOKABLE bool setProtectionRegion(double left, double top, double right, double bottom, double feather);
     bool colorEnabled() const;
@@ -1534,6 +1541,13 @@ public:
     Q_INVOKABLE bool exportPreset(int index, const QString& path);
     // Split position from a pointer on the picture host (fractions of the host).
     Q_INVOKABLE void setCompareSplitAt(double hostFractionX);
+    // Veyra City: Teilen - Lage der Trennung direkt (0..1 des Bildes), senkrecht/waagerecht, Linie an/aus.
+    Q_INVOKABLE void setCompareSplit(double fraction);
+    Q_INVOKABLE void setCompareSplitAtY(double hostFractionY);
+    Q_INVOKABLE void setCompareStyle(bool horizontal, bool line);
+    Q_INVOKABLE void setCompareAngle(double degrees);
+    Q_INVOKABLE void setCompareLabels(int style);   // Veyra City: Beschriftung beider Seiten (0 = aus)
+    Q_INVOKABLE void setCompareSplitAtPoint(double hostFractionX, double hostFractionY);
     Q_INVOKABLE void resumeLastSource();
     void autoResumeLastSource(bool allowCapture);
     // List mode: an NR layer's model and residual back to their defaults.
@@ -1643,7 +1657,14 @@ public:
     // Empty name clears the LUT from the selected Color node.
     Q_INVOKABLE bool setColourLut(const QString& name);
     Q_INVOKABLE bool saveColourLook(const QString& name, bool replace);
-    Q_INVOKABLE bool applyColourLook(int index);
+    // Veyra City: strength scales the look's colour mood (1 = as saved, 0..10); detail,
+    // LUT, curves, calibration, Schärfe and Bloom stay as saved.
+    Q_INVOKABLE bool applyColourLook(int index, double strength = 1.0);
+    // Veyra City: a copy of a saved look under "<Name> Kopie" (then "Kopie 2", ...).
+    Q_INVOKABLE bool duplicateColourLook(int index);
+    // Veyra City: a GTA VI look in one commit - clears light, colour, effects, curves, mixer and
+    // grading (LUT and calibration stay), then sets the given values. Empty map = look off.
+    Q_INVOKABLE bool applyCityLook(const QVariantMap& values);
     Q_INVOKABLE bool deleteColourLook(int index);
     Q_INVOKABLE void importColourLookDialog();
     Q_INVOKABLE bool importColourLook(const QString& path);

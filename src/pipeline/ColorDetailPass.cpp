@@ -61,8 +61,9 @@ bool ColorDetailPass::prepare(ID3D12Device* device, ID3D12Resource* target)
 }
 
 bool ColorDetailPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, ID3D12Resource* target,
-                          const engine::ColorSettings& settings, bool hdrWorking)
+                          const engine::ColorSettings& requested, bool hdrWorking)
 {
+    const engine::ColorSettings settings = effective(requested);   // Veyra City: switched-off effects = 0
     if (!wanted(settings) || !list || !target || failed_) return true;
     ComPtr<ID3D12Device> device;
     if (FAILED(list->GetDevice(IID_PPV_ARGS(&device))) || !prepare(device.Get(), target)) {
@@ -79,11 +80,13 @@ bool ColorDetailPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker
     list->CopyResource(copy_.Get(), target);
     tracker.queueTransition(list, copy_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
-    if (settings.clarity != 0 || settings.dehaze > 0) {
+    if (settings.clarity != 0 || settings.dehaze > 0 || settings.bloom != 0) {
         tracker.queueTransition(list, lowA_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         tracker.flushBarriers(list);
         const float reduce[8] = {std::bit_cast<float>(width_), std::bit_cast<float>(height_),
-            std::bit_cast<float>(lowWidth_), std::bit_cast<float>(lowHeight_), std::bit_cast<float>(block_), workingToScene, 0, 0};
+            std::bit_cast<float>(lowWidth_), std::bit_cast<float>(lowHeight_), std::bit_cast<float>(block_), workingToScene,
+            // Veyra City: bloom threshold in scene units (0..1 -> 0.2..1.0 of diffuse white).
+            0.2f + 0.8f * std::clamp(settings.bloomThreshold, 0.0f, 1.0f), 0};
         reduce_.bind(list, reduce, gpuHandleOf(reduce_, 0).ptr, gpuHandleOf(reduce_, 1).ptr);
         list->Dispatch((lowWidth_ + 7) / 8, (lowHeight_ + 7) / 8, 1);
 
@@ -107,7 +110,8 @@ bool ColorDetailPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker
     const float apply[12] = {std::bit_cast<float>(width_), std::bit_cast<float>(height_),
         std::bit_cast<float>(lowWidth_), std::bit_cast<float>(lowHeight_), float(block_), workingToScene,
         std::clamp(settings.texture / 100.0f, -1.0f, 1.0f), std::clamp(settings.clarity / 100.0f, -1.0f, 1.0f),
-        std::clamp(settings.dehaze / 100.0f, -1.0f, 1.0f), ring, 0, 0};
+        std::clamp(settings.dehaze / 100.0f, -1.0f, 1.0f), ring,
+        std::clamp(settings.sharpen, 0.0f, 100.0f), std::clamp(settings.bloom, 0.0f, 100.0f)};   // Veyra City: 1 = standard
     apply_.bind(list, apply, gpuHandleOf(apply_, 0).ptr, gpuHandleOf(apply_, 2).ptr);
     list->Dispatch((width_ + 15) / 16, (height_ + 15) / 16, 1);
     tracker.uavBarrier(list, target);

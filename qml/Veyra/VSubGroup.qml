@@ -19,7 +19,12 @@ Rectangle {
 
     implicitHeight: header.implicitHeight + (expanded ? inner.implicitHeight + 8 : 0)
     radius: 9
-    color: Theme.tint(0.03)
+    // Veyra City: Kopfzeile klar als aufklappbar erkennbar.
+    color: headerHover.hovered ? Theme.tint(0.12) : (Theme.light ? Theme.tint(0.06) : Qt.rgba(0, 0, 0, 0.28))
+    border.width: 1
+    border.color: headerHover.hovered ? Theme.accent : Theme.stroke2
+    Behavior on border.color { ColorAnimation { duration: Theme.d(150) } }
+    Behavior on color { ColorAnimation { duration: Theme.d(150) } }
     clip: true
     Behavior on implicitHeight {
         enabled: !sub.instantExpansion
@@ -47,25 +52,40 @@ Rectangle {
                     Layout.minimumWidth: 0
                     wrapMode: Text.Wrap
                     text: sub.label
-                    color: Theme.t2
+                    color: Theme.t1
                     font.family: Theme.fontUi
                     font.pixelSize: 12
+                    font.weight: Font.Medium
                 }
-                Text {
+                Rectangle {
                     visible: sub.count > 0
-                    text: sub.count + qsTr(" 项")
-                    color: Theme.t3
-                    font.family: Theme.fontUi
-                    font.pixelSize: 11
+                    implicitWidth: countLabel.implicitWidth + 12
+                    implicitHeight: 18
+                    radius: 9
+                    color: Theme.tint(0.08)
+                    Text {
+                        id: countLabel
+                        anchors.centerIn: parent
+                        text: sub.count + qsTr(" 项")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: 11
+                    }
                 }
-                VIcon {
-                    name: "down"
-                    color: Theme.t3
-                    rotation: sub.expanded ? 180 : 0
-                    Behavior on rotation { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
+                Rectangle {
+                    implicitWidth: 22; implicitHeight: 20
+                    radius: 6
+                    color: Theme.accentSoft
+                    VIcon {
+                        anchors.centerIn: parent
+                        name: "down"
+                        color: Theme.accent
+                        rotation: sub.expanded ? 180 : 0
+                        Behavior on rotation { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
+                    }
                 }
             }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            HoverHandler { id: headerHover; cursorShape: Qt.PointingHandCursor }
             function toggle() { sub.expanded = !sub.expanded }
             TapHandler { gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: header.toggle() }
             // Keyboard and screen readers, as VAccordion's header.

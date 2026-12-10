@@ -274,7 +274,7 @@ ColumnLayout {
                 height: 12 + 232 + 46
                 radius: 16
                 color: Theme.card2
-                border.width: 1
+                border.width: Theme.boxBorder
                 border.color: Theme.stroke
                 Image {
                     id: qr

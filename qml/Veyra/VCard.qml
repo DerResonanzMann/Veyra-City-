@@ -11,7 +11,7 @@ Rectangle {
     default property alias body: inner.data
     radius: Theme.rCard
     color: Theme.card
-    border.width: 1
+    border.width: Theme.boxBorder
     border.color: Theme.stroke
     implicitHeight: inner.height + 28
 

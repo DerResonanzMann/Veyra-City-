@@ -672,16 +672,19 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     }
 
     bool useOverlayShader() const { return (includeOverlays && overlays) || bool(gameSubHud); }
+    // Veyra City: 1 when the file has another size than the presented picture (RgbToNv12 scales).
+    uint32_t scaled() const { return (width!=((sourceWidth+1u)&~1u)||height!=((sourceHeight+1u)&~1u))?1u:0u; }
 
     // ---- creation (engine thread) -------------------------------------------
     bool create(std::wstring& reason){
         std::vector<uint8_t> shader;
         const bool withOverlays=useOverlayShader();
-        videoDescriptors=withOverlays?3u:1u;
+        // Veyra City: je Bild ein Platz mehr - das Vergleichsbild der geteilten Ansicht (t8, eigene Tabelle).
+        videoDescriptors=withOverlays?4u:2u;
         const bool created=convert.loadShader(withOverlays?"RecordHudNv12.dxil":"RgbToNv12.dxil",shader)
             && (withOverlays
-                ? convert.create(device.Get(),shader,kSlots*videoDescriptors+2,videoDescriptors,2,16,0,true)
-                : convert.create(device.Get(),shader,kSlots*videoDescriptors+2,videoDescriptors,2));
+                ? convert.create(device.Get(),shader,kSlots*videoDescriptors+2,3,2,24,1,true)
+                : convert.create(device.Get(),shader,kSlots*videoDescriptors+2,1,2,16,1,true));
         if(!created){
             reason=withOverlays?L"无法加载录制字幕/HUD 合成着色器":L"录制转换着色器加载失败";return false;
         }
@@ -897,24 +900,36 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         D3D12_SHADER_RESOURCE_VIEW_DESC view{};view.Format=frame.format;view.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
         view.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;view.Texture2D.MipLevels=1;
         stager.stageSrv(frame.texture,&view,convert.heap.Get(),videoSrv);
+        // Veyra City: Vergleichsbild (geteilte Ansicht) - ohne Vergleich ein leerer Platz, der nie gelesen wird.
+        const UINT compareSrv=videoSrv+videoDescriptors-1u;
+        ID3D12Resource* compareRef=(frame.compareReference&&frame.compare[0]>0.5f)?frame.compareReference:nullptr;
+        D3D12_SHADER_RESOURCE_VIEW_DESC compareView{};compareView.Format=DXGI_FORMAT_R16G16B16A16_FLOAT;compareView.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+        compareView.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;compareView.Texture2D.MipLevels=1;
+        stager.stageSrv(compareRef,&compareView,convert.heap.Get(),compareSrv);
+        float compare[8]{};
+        if(compareRef)for(int ci=0;ci<8;++ci)compare[ci]=frame.compare[ci];
         D3D12_RESOURCE_BARRIER source{};source.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;source.Transition.pResource=frame.texture;
         source.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         source.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;source.Transition.StateAfter=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         list->ResourceBarrier(1,&source);
+        D3D12_RESOURCE_BARRIER compareBarrier=source;compareBarrier.Transition.pResource=compareRef;
+        if(compareRef)list->ResourceBarrier(1,&compareBarrier);
         states.transition(list,y.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         if(withOverlays){
-            const float constants[16]={
+            const float constants[24]={
                 std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
-                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),0.0f,0.0f,
+                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),std::bit_cast<float>(scaled()),0.0f,
                 subRect[0],subRect[1],subRect[2],subRect[3],
-                hudRect[0],hudRect[1],hudRect[2],hudRect[3]
+                hudRect[0],hudRect[1],hudRect[2],hudRect[3],
+                compare[0],compare[1],compare[2],compare[3],compare[4],compare[5],compare[6],compare[7]
             };
-            convert.bind(list,constants,pipeline::gpuHandleOf(convert,videoSrv).ptr,pipeline::gpuHandleOf(convert,kSlots*videoDescriptors).ptr);
+            convert.bind(list,constants,pipeline::gpuHandleOf(convert,videoSrv).ptr,pipeline::gpuHandleOf(convert,kSlots*videoDescriptors).ptr,pipeline::gpuHandleOf(convert,compareSrv).ptr);
         }else{
-            const float constants[8]={std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
-                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),0.0f,0.0f};
-            convert.bind(list,constants,pipeline::gpuHandleOf(convert,videoSrv).ptr,pipeline::gpuHandleOf(convert,kSlots*videoDescriptors).ptr);
+            const float constants[16]={std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
+                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),std::bit_cast<float>(scaled()),0.0f,
+                compare[0],compare[1],compare[2],compare[3],compare[4],compare[5],compare[6],compare[7]};
+            convert.bind(list,constants,pipeline::gpuHandleOf(convert,videoSrv).ptr,pipeline::gpuHandleOf(convert,kSlots*videoDescriptors).ptr,pipeline::gpuHandleOf(convert,compareSrv).ptr);
         }
         list->Dispatch((width+15)/16,(height+15)/16,1);
         if(drawSub&&subLayer.texture)hudBarrier(list,subLayer.texture.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
@@ -924,6 +939,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         std::swap(source.Transition.StateBefore,source.Transition.StateAfter);
         list->ResourceBarrier(1,&source);
+        if(compareRef){std::swap(compareBarrier.Transition.StateBefore,compareBarrier.Transition.StateAfter);list->ResourceBarrier(1,&compareBarrier);}
         if(nvenc){
             D3D12_RESOURCE_BARRIER target{};target.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;target.Transition.pResource=slot.nv12.Get();
             target.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
@@ -1584,7 +1600,8 @@ bool LiveRecorder::start(const RecordingSettings& settings,std::wstring& error){
             o.multipass==settings.multipass&&o.psychoAq==settings.psychoAq&&
             o.includeOverlays==settings.includeOverlays&&
             o.audio==settings.audio&&o.microphone==settings.microphone&&o.microphoneId==settings.microphoneId&&
-            o.microphoneTrack==settings.microphoneTrack&&o.replaySeconds==settings.replaySeconds&&o.replayMemoryBytes==settings.replayMemoryBytes;
+            o.microphoneTrack==settings.microphoneTrack&&o.replaySeconds==settings.replaySeconds&&o.replayMemoryBytes==settings.replayMemoryBytes&&
+            o.outputHeight==settings.outputHeight;   // Veyra City: neue Auflösung = neuer Abschnitt
         s.settings=settings;
         if(s.settings.replaySeconds==0)s.settings.replaySeconds=60;
         if(same)return true;
@@ -1817,6 +1834,12 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
         // NV12/P010 need even extents. The converter extends the last column or row.
         segment->width=(frame.width+1u)&~1u;
         segment->height=(frame.height+1u)&~1u;
+        // Veyra City: chosen file resolution (Einstellungen -> Aufnahme). The converter scales the
+        // picture to it (downscaling averages, upscaling is bilinear); the aspect ratio stays.
+        if(const uint32_t target=s.settings.outputHeight;target>=240&&target!=frame.height){
+            segment->height=(target+1u)&~1u;
+            segment->width=(uint32_t(std::lround(double(frame.width)*double(target)/double(frame.height)))+1u)&~1u;
+        }
         // H.264 hardware encoders stop at 4096 pixels per side.
         segment->hevc=s.settings.hevc||frame.hdrMode!=0||segment->width>4096||segment->height>4096;
         const double hint=s.presentFps.load();

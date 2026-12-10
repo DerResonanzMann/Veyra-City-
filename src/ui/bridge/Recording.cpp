@@ -40,6 +40,8 @@ engine::RecordingSettings QmlPlayerBridge::recordingOptions() const {
     options.bitrateMbps = uint32_t(recordingBitrateMbps());
     options.hevc = recordingHevc();
     options.fpsLimit = uint32_t(std::max(0, recordingFpsLimit()));
+    // Veyra City: Auflösung der Datei (Bildhöhe; 0 = wie das gezeigte Bild).
+    options.outputHeight = uint32_t(std::clamp(impl_->prefInt("recordHeight", 0), 0, 2160));
     options.cfr = impl_->prefBool("recordCfr", false);
     options.audio = recordingAudio();
     options.microphone = recordingMicrophone();

@@ -710,6 +710,7 @@ struct QmlPlayerBridge::Impl {
     int exclusionSelected = -1;
     bool exclusionDragging = false;
     engine::ProtectionRect exclusionOriginal{}, exclusionPreview{};
+    QVariantMap cityPreview;   // Veyra City: shape / rounding of the region previewed by a slider
     std::pair<float,float> exclusionDragStart{};
     QVariantList maskOverlayGeometry; // Repaint only when view, geometry or selection changes.
     // --- performance orbs / status light (#13) ---
@@ -860,12 +861,27 @@ struct QmlPlayerBridge::Impl {
     bool gpuOverloadNoticed = false;         // last seen GpuPriorityStatus::overloadCapped
     double rateRatio = -1.0;
     std::deque<double> frameTimes;           // frame interval ms, newest last
+    // Veyra City: XeSS display estimate. The SDK presents itself, so Windows has no
+    // scanout statistics; these are the SDK present intervals of the last 10 s
+    // (Status.cpp), shown as an estimate ("≈") for Anzeige and 1% low.
+    std::deque<std::pair<std::chrono::steady_clock::time_point, double>> xessPaceSamples;
     // --- design gap: presentation, compare, aspect ---
     engine::PresentationSettings presentation;
     int compareMode = 0;
     int lastCompareMode = 1;  // the compare hotkey turns this view back on
     bool compareBase = false;
     double compareSplit = 0.5;
+    // Veyra City: Teilen waagerecht (oben Original, unten verbessert) und Trennlinie im Bild.
+    // An die Engine geht der Modus dann als 2 | 16 (waagerecht) | 32 (Linie).
+    bool compareLine = false;
+    // Drehung der Linie in Zehntelgrad (0..3599; 0 = senkrecht, links Original; 900 = waagerecht, oben Original).
+    // An die Engine als (Zehntelgrad + 1) << 8.
+    int compareAngle = 0;
+    int compareLabels = 0;   // Veyra City: Beschriftung im Bild (0 aus, 1 Vorher/Nachher, 2 Before/After, 3 Original/Veyra)
+    int engineCompareMode() const {
+        if (compareMode != 2) return compareMode;
+        return 2 | (compareLine ? 32 : 0) | (compareAngle != 0 ? (((compareAngle + 1) & 4095) << 8) : 0) | ((compareLabels & 3) << 20);
+    }
     int aspectMode = 0, aspectApplied = 0;
     int adaptivePreservation = 87, adaptiveZoom = 0;
     uint64_t aspectSession = 0;
@@ -874,9 +890,40 @@ struct QmlPlayerBridge::Impl {
     // The file exists but was not read (locked by antivirus/OneDrive, or damaged):
     // saving the in-memory defaults would replace every saved setting with them.
     bool prefsUnreadable = false;
+    // Veyra City: Olivers Einstellungen als Standard. Fehlende Schluessel
+    // (neues Profil oder geloeschte Datei) werden damit aufgefuellt.
+    static QVariantMap cityDefaultPrefs() {
+        static const char* json = R"VC({
+            "accent": "ocean", "palette": "dusk",
+            "cityBackground": true, "cityDim": 65,
+            "panelColor": "default", "panelTransparency": 50,
+            "boxColor": "orange", "boxTransparency": 15,
+            "borderColor": "ocean",
+            "dockPinned": false, "dockPosition": "center", "dockScale": 125,
+            "windowSize": "maximized", "uiScale": 0,
+            "introAnimation": true, "introMusic": false,
+            "autoResume": true, "autoWindowsHdr": false,
+            "amdFlowObject": false, "amdFlowPyramid": false,
+            "computeOnMonitorGpu": true, "processAtDisplaySize": true,
+            "contentRate": 6,
+            "dynamicHud": true, "hudAllEffects": false, "hudLock": true,
+            "proMetersCollapsed": false, "listInspectorWidth": 414,
+            "replayEnabled": true, "replaySeconds": 60,
+            "subtitleHold": true, "virtualCameraFps": 30, "sliderKeyStep": 0.01,
+            "presentation": { "customFps": 60, "display": 2, "latencyProfile": 1,
+                              "lowQueue": true, "nvidiaLowLatency": 0,
+                              "outputRate": 0, "vrr": false }
+        })VC";
+        return QJsonDocument::fromJson(QByteArray(json)).object().toVariantMap();
+    }
+    void mergeCityDefaults() {
+        const auto defaults = cityDefaultPrefs();
+        for (auto it = defaults.cbegin(); it != defaults.cend(); ++it)
+            if (!prefs.contains(it.key())) prefs.insert(it.key(), it.value());
+    }
     void loadPrefs() {
         QFile file(QString::fromStdWString(prefsFile().wstring()));
-        if (!file.exists()) return;
+        if (!file.exists()) { mergeCityDefaults(); return; }
         if (!file.open(QIODevice::ReadOnly)) {
             prefsUnreadable = true;
             veyra::log::warn("ui-prefs", "qml preferences unreadable; defaults used, file kept, saving disabled this session");
@@ -890,6 +937,7 @@ struct QmlPlayerBridge::Impl {
             return;
         }
         prefs = doc.object().toVariantMap();
+        mergeCityDefaults();
         // Windows device interface paths are case-insensitive. A temporarily
         // disconnected target remains saved for the next time it is present.
         const auto target = prefs.find(QStringLiteral("fullscreenDisplay"));

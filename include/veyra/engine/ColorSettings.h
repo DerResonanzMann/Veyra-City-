@@ -43,6 +43,73 @@ struct ColorGradingWheel {
     bool operator==(const ColorGradingWheel&)const=default;
 };
 
+// Veyra City: Linse & Lichter (Linsenreflexe, Halo-Flare, Lichtsterne) und die experimentellen
+// Effekte unter Licht & Schärfe. Alle laufen in CityLensPass direkt nach ColorDetailPass. Stärken
+// 0..100 (0 = aus, 1 = Standard); die Reihenfolge ist Teil des Look-Formats (ColorLookStore v4) -
+// neue Felder nur hinten anhängen.
+enum ColorLens : int {
+    LensGhosts, LensGhostThreshold,
+    LensHalo, LensHaloThreshold, LensHaloCount, LensHaloDispersal, LensHaloSize, LensCaR, LensCaG, LensCaB,
+    LensStar, LensStarThreshold, LensStarRays, LensStarLength, LensStarRotation, LensStarChroma,
+    LensAnamorphic, LensHalation, LensChroma, LensVignette, LensGrain, LensGodRays, LensDirt, LensAutoExposure,
+    LensGodRaysSmooth,   // Veyra City: Glättung der Lichtstrahlen in etwa Sekunden (0 = folgen sofort)
+    LensGodRaysThreshold, LensGodRaysLength,   // Veyra City: Schwelle und Länge der Lichtstrahlen
+    LensPoliceLights, LensWantedGlow, LensWantedTest,   // Veyra City: Fahndungs-Look (Blaulicht, roter Schimmer, Testanzeige)
+    LensPoliceMode, LensPoliceSpeed, LensPoliceRegular,   // Veyra City: Blaulicht - Position (0 links/rechts, 1 oben/unten,
+                                                          // 2 abwechselnd, 3 zufällig = Standard), Tempo (1,2) und
+                                                          // Gleichmäßigkeit (0,35) wie echte Streifenwagen
+    LensPoliceReach,     // Veyra City: wie weit das Blaulicht zur Bildmitte reicht (Bildhöhen)
+    LensElsGlow, LensElsReach, LensElsWantedOnly,   // Veyra City: Einsatzlicht (ELS-Stil) - Stärke, Reichweite, nur bei Fahndung
+    LensCombatOn, LensShotPunch, LensCombatLook, LensHitFx,   // Veyra City: Kampf-FX - an/aus, Schuss-Punch, Gefechts-Look, Treffer
+    LensElsOn, LensAmpelGlow, LensAmpelOn,   // Veyra City: Einsatzlicht an/aus (Haken), Ampel & farbiges Licht (Stärke, Haken)
+    LensShotPunchOn, LensCombatLookOn, LensHitFxOn,   // Veyra City: Haken der Kampf-FX (1 = an)
+    LensPunchBright, LensPunchContrast, LensPunchShake, LensPunchChroma, LensPunchZoom,   // Schuss-Punch einzeln (1 = Standard)
+    LensMarkerFx, LensMarkerFxOn,   // Veyra City: Hitmarker-Effekt (du triffst: Kick, tödlich: Kill-Moment) und Haken
+    LensPoliceForce, LensDebugPoints,   // Veyra City: Test - Blaulicht am Rand erzwingen; Messpunkte im Bild zeigen
+    LensCombatTint, LensCombatContrast, LensCombatDesat, LensCombatVignette, LensCombatGrain,   // Gefechts-Look einzeln (1 = Standard)
+    LensHitRed, LensHitDesat, LensHitBlur, LensHitChroma,   // Treffer-Effekt einzeln
+    LensMarkerKick, LensKillDesat, LensKillVignette, LensMarkerZoom,   // Hitmarker-Effekt einzeln
+    LensTestSearch, LensTestEls, LensTestShot, LensTestCombat, LensTestHit, LensTestMarker, LensTestKill,   // Test-Schalter (nicht gespeichert);
+                                                                     // Schuss/Treffer/Hitmarker/Kill sind Zähler (je Klick +1)
+    LensFovZoom, LensFovOn,   // Veyra City: FOV - fester Bildausschnitt (Prozent enger), Haken
+    LensSearchSpot, LensSearchGrade, LensSearchVignette,   // Suchgebiet einzeln: Scheinwerfer, Farbe, dunkler Rand
+    LensMarkerTint,   // Hitmarker: Rand bei gelbem Kreuz gelb, beim Kill rot statt nur dunkel (0 = aus)
+    LensHitBlood,     // Treffer: Blutspritzer am Bildrand, stärker je weniger Leben (0 = aus)
+    kColorLensCount
+};
+struct ColorLensSpec { const char* name; float minimum, maximum, standard; };
+inline constexpr std::array<ColorLensSpec,kColorLensCount> kColorLensSpecs{{
+    {"lensGhosts",0,100,0}, {"lensGhostThreshold",0,1,0.7f},
+    {"flareHalo",0,100,0}, {"flareThreshold",0,1,0.85f}, {"flareCount",0,16,8}, {"flareDispersal",0,1,0.25f},
+    {"flareSize",0,1,0.33f}, {"flareCaR",-0.1f,0.1f,0}, {"flareCaG",-0.1f,0.1f,0.01f}, {"flareCaB",-0.1f,0.1f,0.02f},
+    {"starburst",0,100,0}, {"starThreshold",0,1,0.8f}, {"starRays",4,8,6}, {"starLength",0.2f,3,1},
+    {"starRotation",0,180,0}, {"starChroma",0,1,0.5f},
+    {"anamorphic",0,100,0}, {"halation",0,100,0}, {"chromaShift",0,100,0}, {"vignette",0,100,0},
+    {"grain",0,100,0}, {"godRays",0,100,0}, {"lensDirt",0,100,0}, {"autoExposure",0,100,0},
+    {"godRaysSmoothing",0,10,2.0f}, {"godRaysThreshold",0,1,0.7f}, {"godRaysLength",0.1f,1,0.6f},
+    {"policeLights",0,100,0}, {"wantedGlow",0,100,0}, {"wantedTest",0,1,0},
+    {"policeMode",0,4,3}, {"policeSpeed",0.25f,100,1.2f}, {"policeRegular",0,1,0.35f},
+    {"policeReach",0.15f,100,0.5f},
+    {"elsGlow",0,100,0}, {"elsReach",0.3f,100,1}, {"elsWantedOnly",0,1,0},
+    {"combatOn",0,1,1}, {"shotPunch",0,100,0}, {"combatLook",0,100,0}, {"hitFx",0,100,0},
+    {"elsOn",0,1,1}, {"ampelGlow",0,100,0}, {"ampelOn",0,1,1},
+    {"shotPunchOn",0,1,1}, {"combatLookOn",0,1,1}, {"hitFxOn",0,1,1},
+    {"punchBright",0,100,1}, {"punchContrast",0,100,1}, {"punchShake",0,100,1}, {"punchChroma",0,100,1}, {"punchZoom",0,100,1},
+    {"markerFx",0,100,0}, {"markerFxOn",0,1,1},
+    {"policeForce",0,1,0}, {"debugPoints",0,1,0},
+    {"combatTint",0,100,1}, {"combatContrast",0,100,1}, {"combatDesat",0,100,1}, {"combatVignette",0,100,1}, {"combatGrain",0,100,1},
+    {"hitRed",0,100,1}, {"hitDesat",0,100,1}, {"hitBlur",0,100,1}, {"hitChroma",0,100,1},
+    {"markerKick",0,100,1}, {"killDesat",0,100,1}, {"killVignette",0,100,1}, {"markerZoom",0,100,1},
+    {"testSearch",0,1,0}, {"testEls",0,1,0}, {"testShot",0,1000,0}, {"testCombat",0,1,0}, {"testHit",0,1000,0}, {"testMarker",0,1000,0}, {"testKill",0,1000,0},
+    {"fovZoom",0,100,0}, {"fovOn",0,1,1},
+    {"searchSpot",0,100,1}, {"searchGrade",0,100,1}, {"searchVignette",0,100,1},
+    {"markerTint",0,100,1}, {"hitBlood",0,100,1}}};
+constexpr std::array<float,kColorLensCount> colorLensDefaults(){
+    std::array<float,kColorLensCount> out{};
+    for(int i=0;i<kColorLensCount;++i)out[std::size_t(i)]=kColorLensSpecs[std::size_t(i)].standard;
+    return out;
+}
+
 struct ColorSettings {
     // Master switch (v4 plan): when false the colour stage does not exist at all
     // - no pass, no tables, no dispatch - so users who want the absolute lowest
@@ -93,6 +160,19 @@ struct ColorSettings {
     // numbers. Lives in the settings (not the UI) because it changes the pixels.
     uint32_t groupBypassMask=0;
     bool afterNr=false; // List placement. Node mode uses the actual connections.
+    // Veyra City (GTA VI looks): edge sharpening and bloom as multipliers 0..100 (0 = off,
+    // 1 = standard), and the brightness bloom starts at 0..1. Run in ColorDetailPass. Not
+    // part of the chain preset stream (the UI re-applies them from its preferences); the
+    // colour looks (ColorLookStore v3) carry them.
+    float sharpen=0,bloom=0,bloomThreshold=0.6f;
+    bool hasDefaultFx()const{return sharpen==0&&bloom==0&&bloomThreshold==0.6f;}
+    // Veyra City: Linse & Lichter und Experimentell (siehe ColorLens). Wie Schärfe/Bloom nicht im
+    // Ketten-Preset-Strom; die Looks (ColorLookStore v4) tragen sie.
+    std::array<float,kColorLensCount> lens=colorLensDefaults();
+    bool hasDefaultLens()const{return lens==colorLensDefaults();}
+    // Veyra City: Look-Stärke als Multiplikator auf alle Effekt-Stärken (Textur, Klarheit, Dunst, Schärfe,
+    // Bloom, Linse & Lichter). Die Werte oben bleiben die Grundwerte, die die Regler anzeigen.
+    float effectScale=1;
 
     bool operator==(const ColorSettings&)const=default;
     // Neutral means "renders exactly like no grading at all", ignoring the
@@ -138,6 +218,13 @@ struct ColorSettings {
             if(!unit(wheel.luminance))return "grading luminance out of range";
         }
         if(!std::isfinite(gradingBlending)||gradingBlending<0||gradingBlending>100)return "grading blending out of range";
+        for(float v:{sharpen,bloom})if(!std::isfinite(v)||v<0||v>100)return "sharpen or bloom out of range";
+        if(!std::isfinite(bloomThreshold)||bloomThreshold<0||bloomThreshold>1)return "bloom threshold out of range";
+        if(!std::isfinite(effectScale)||effectScale<0||effectScale>100)return "effect scale out of range";
+        for(int i=0;i<kColorLensCount;++i){
+            const float v=lens[std::size_t(i)];const auto& spec=kColorLensSpecs[std::size_t(i)];
+            if(!std::isfinite(v)||v<spec.minimum||v>spec.maximum)return "lens effect out of range";
+        }
         for(const auto& curve:curves){
             if(curve.count<2||curve.count>kColorCurvePoints)return "colour curve point count out of range";
             for(int i=0;i<curve.count;++i){

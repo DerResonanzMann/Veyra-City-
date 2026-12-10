@@ -1,6 +1,8 @@
 // QML bridge: Colour responsibilities.
 #include "veyra/engine/EnhancementSettings.h"
 #include "../QmlPlayerBridge_p.h"
+#include <algorithm>
+#include <cmath>
 
 namespace veyra::ui {
 // --- colour ------------------------------------------------------------------
@@ -126,6 +128,13 @@ float* colourScalar(engine::ColorSettings& c, const char* name) {
     if (n == "gradingBalance") return &c.gradingBalance;
     if (n == "calibrationShadowTint") return &c.calibrationShadowTint;
     if (n == "lutStrength") return &c.lutStrength;
+    if (n == "sharpen") return &c.sharpen;               // Veyra City
+    if (n == "bloom") return &c.bloom;                   // Veyra City
+    if (n == "bloomThreshold") return &c.bloomThreshold; // Veyra City
+    if (n == "effectScale") return &c.effectScale;       // Veyra City: Look-Stärke für die Effekte
+    // Veyra City: Linse & Lichter / Experimentell.
+    for (int i = 0; i < engine::kColorLensCount; ++i)
+        if (n == engine::kColorLensSpecs[std::size_t(i)].name) return &c.lens[std::size_t(i)];
     // Array parameters retain the existing engine units; no UI-only mirrors.
     const auto parts=QString::fromUtf8(name).split('.');
     bool ok=false;
@@ -214,6 +223,11 @@ bool QmlPlayerBridge::setColourParameter(const QString& name, double value) {
     const float next = float(value);
     if (*field == next) return true;
     *field = next;
+    // Veyra City: Schärfe/Bloom aus dem GTA-VI-Tab schalten die Farbe-Ebene ein.
+    if (next != 0 && (name == QLatin1String("sharpen") || name == QLatin1String("bloom"))) c.enabled = true;
+    // Veyra City: eine Effekt-Stärke aus Linse & Lichter / Experimentell schaltet die Farbe-Ebene ebenso ein.
+    for (const auto& spec : engine::kColorLensSpecs)
+        if (utf8 == spec.name && spec.standard == 0 && next != 0) c.enabled = true;
     return commitColour(c);
 }
 
@@ -285,6 +299,9 @@ QVariantMap QmlPlayerBridge::colourStateAt(int index) const {
     out["afterNr"]=c.afterNr;
     out["blackWhite"]=c.blackWhite;out["groupBypassMask"]=int(c.groupBypassMask);
     for(const auto& p:kColourParams)out[QString::fromUtf8(p.name)]=double(*colourScalar(c,p.name));
+    out["effectScale"]=double(c.effectScale);
+    out["sharpen"]=double(c.sharpen);out["bloom"]=double(c.bloom);out["bloomThreshold"]=double(c.bloomThreshold);   // Veyra City
+    for(int i=0;i<engine::kColorLensCount;++i)out[QString::fromUtf8(engine::kColorLensSpecs[std::size_t(i)].name)]=double(c.lens[std::size_t(i)]);
     const auto list=[](const auto& values){QVariantList out;for(const auto v:values)out<<double(v);return out;};
     out["mixerHue"]=list(c.mixerHue);out["mixerSaturation"]=list(c.mixerSaturation);
     out["mixerLuminance"]=list(c.mixerLuminance);out["blackWhiteMix"]=list(c.blackWhiteMix);
@@ -318,7 +335,9 @@ bool QmlPlayerBridge::setColourCurve(int channel,const QVariantList& points){
 bool QmlPlayerBridge::setColourOption(const QString& name,int value){
     auto c=selectedColourSettings();
     if(name=="blackWhite"&&(value==0||value==1))c.blackWhite=value!=0;
-    else if(name=="groupBypassMask"&&value>=0&&value<128)c.groupBypassMask=uint32_t(value);
+    // Veyra City: bits 8-14 switch the GTA VI effects (see ColorDetailPass::effective).
+    // Bits 15-27: Linse & Lichter und Experimentell, 28-30: Fahndungs-Look (CityLensPass::effective).
+    else if(name=="groupBypassMask"&&value>=0)c.groupBypassMask=uint32_t(value);
     else if(name=="lutInputSpace"&&value>=0&&value<=2)c.lutInputSpace=value;
     else return false;
     return commitColour(c);
@@ -329,10 +348,66 @@ bool QmlPlayerBridge::setColourWheel(int zone,double hue,double saturation,doubl
     auto c=selectedColourSettings();c.grading[zone]={float(hue),float(saturation),float(luminance)};
     return commitColour(c);
 }
+// Veyra City: the valid range of a colour field by name (looks scaled above 1 are held there).
+static double cityClamp(const QString& name,double v){
+    if(name==QLatin1String("sharpen")||name==QLatin1String("bloom"))return std::clamp(v,0.0,100.0);
+    if(name==QLatin1String("bloomThreshold"))return std::clamp(v,0.0,1.0);
+    if(name==QLatin1String("effectScale"))return std::clamp(v,0.0,100.0);
+    const auto utf8=name.toUtf8();
+    for(const auto& spec:engine::kColorLensSpecs)if(utf8==spec.name)return std::clamp(v,double(spec.minimum),double(spec.maximum));
+    for(const auto& p:kColourParams)if(utf8==p.name)return std::clamp(v,double(p.minimum),double(p.maximum));
+    return std::clamp(v,-100.0,100.0);   // mixer and calibration bands
+}
+// Veyra City: a saved look's colour mood scaled by k (detail, LUT, curves, calibration and the effects stay).
+static void cityScale(engine::ColorSettings& c,double k){
+    const auto s=[k](float& v,double lo,double hi){v=float(std::clamp(double(v)*k,lo,hi));};
+    for(float* v:{&c.exposure})s(*v,-5,5);
+    for(float* v:{&c.contrast,&c.highlights,&c.shadows,&c.whites,&c.blacks,&c.temperature,&c.tint,&c.vibrance,&c.saturation,
+                  &c.paramHighlights,&c.paramLights,&c.paramDarks,&c.paramShadows,&c.splitHighlights,&c.splitMidtones,&c.splitShadows})
+        s(*v,-100,100);
+    for(float& v:c.mixerHue)s(v,-100,100);
+    for(float& v:c.mixerSaturation)s(v,-100,100);
+    for(float& v:c.mixerLuminance)s(v,-100,100);
+    for(auto& w:c.grading){s(w.saturation,0,100);s(w.luminance,-100,100);}
+    // Veyra City: die Effekte (Details, Schärfe, Bloom, Linse & Lichter) bleiben Grundwerte - die Stärke
+    // wirkt auf sie über effectScale in der Engine, damit die Regler ihre Werte behalten.
+    c.effectScale=float(std::clamp(k,0.0,100.0));
+    s(c.lutStrength,0,100);   // die LUT-Stärke gehört zur Farbstimmung
+}
+bool QmlPlayerBridge::applyCityLook(const QVariantMap& values){
+    auto c=selectedColourSettings();const engine::ColorSettings d;
+    c.exposure=c.contrast=c.highlights=c.shadows=c.whites=c.blacks=0;
+    c.temperature=c.tint=c.vibrance=c.saturation=0;
+    c.texture=c.clarity=c.dehaze=0;
+    c.paramHighlights=c.paramLights=c.paramDarks=c.paramShadows=0;c.curves=d.curves;
+    c.splitHighlights=c.splitMidtones=c.splitShadows=0;
+    c.mixerHue=d.mixerHue;c.mixerSaturation=d.mixerSaturation;c.mixerLuminance=d.mixerLuminance;
+    c.grading=d.grading;c.gradingBlending=d.gradingBlending;c.gradingBalance=d.gradingBalance;
+    for(auto it=values.cbegin();it!=values.cend();++it){
+        if(it.key()==QLatin1String("grading")){
+            const auto wheels=it.value().toList();
+            for(int z=0;z<wheels.size()&&z<engine::kColorGradingZones;++z){
+                const auto w=wheels[z].toList();if(w.size()<3)continue;
+                c.grading[z]={float(std::clamp(w[0].toDouble(),0.0,360.0)),float(std::clamp(w[1].toDouble(),0.0,100.0)),
+                              float(std::clamp(w[2].toDouble(),-100.0,100.0))};
+            }
+            continue;
+        }
+        const auto utf8=it.key().toUtf8();
+        float* field=colourScalar(c,utf8.constData());
+        const double v=it.value().toDouble();
+        // Veyra City: clamp to each field's range, so a look turned up past 1 stays valid.
+        if(field&&std::isfinite(v))*field=float(cityClamp(it.key(),v));
+    }
+    if(!values.isEmpty())c.enabled=true;
+    return commitColour(c);
+}
 bool QmlPlayerBridge::resetColourGroup(int group){
     auto c=selectedColourSettings();const engine::ColorSettings d;
     switch(group){
-    case -1:{const bool enabled=c.enabled;c=d;c.enabled=enabled;break;}
+    case -1:{const bool enabled=c.enabled;const float sh=c.sharpen,bl=c.bloom,bt=c.bloomThreshold;   // Veyra City: GTA-Regler bleiben
+        const auto lens=c.lens;const uint32_t cityBits=c.groupBypassMask&~0x7Fu;   // auch Linse & Lichter und ihre Schalter
+        c=d;c.enabled=enabled;c.sharpen=sh;c.bloom=bl;c.bloomThreshold=bt;c.lens=lens;c.groupBypassMask=cityBits;break;}
     case 0:c.exposure=c.contrast=c.highlights=c.shadows=c.whites=c.blacks=0;break;
     case 1:c.temperature=c.tint=c.vibrance=c.saturation=0;break;
     case 2:c.paramHighlights=c.paramLights=c.paramDarks=c.paramShadows=0;c.curves=d.curves;
@@ -364,8 +439,14 @@ QVariantList QmlPlayerBridge::colourLooks() const {
     if (!store.load()) return out;
     for (size_t i = 0; i < store.entries().size(); ++i) {
         const auto& look = store.entries()[i];
+        // Veyra City: what the look's preview gradient is drawn from.
+        QVariantList wheels;
+        for (const auto& w : look.color.grading) wheels << QVariant(QVariantList{double(w.hue), double(w.saturation), double(w.luminance)});
         out << QVariantMap{{"index", int(i)}, {"name", QString::fromStdWString(look.name)},
-                           {"lut", QString::fromStdWString(look.color.lutNameString())}};
+                           {"lut", QString::fromStdWString(look.color.lutNameString())},
+                           {"temperature", double(look.color.temperature)}, {"tint", double(look.color.tint)},
+                           {"vibrance", double(look.color.vibrance)}, {"saturation", double(look.color.saturation)},
+                           {"grading", wheels}};
     }
     return out;
 }
@@ -421,13 +502,22 @@ bool QmlPlayerBridge::saveColourLook(const QString& name, bool replace) {
     emit notice(tr("已保存颜色预设：%1").arg(trimmed), false);
     return true;
 }
-bool QmlPlayerBridge::applyColourLook(int index) {
+bool QmlPlayerBridge::applyColourLook(int index, double strength) {
     engine::ColorLookStore store(impl_->dataDir);
     if (!store.load() || index < 0 || size_t(index) >= store.entries().size()) {
         emit notice(tr("颜色预设不存在"), true); return false;
     }
     auto colour = store.entries()[size_t(index)].color; colour.enabled = true;
     colour.afterNr = selectedColourSettings().afterNr;
+    {   // Veyra City: Fahndungs-Look und Kampf-FX gehören zu keinem Look - Werte und Schalter (Bits 28-30) bleiben.
+        const auto current = selectedColourSettings();
+        // Alles ab LensPoliceLights gehört zu Fahndungs-Look und Kampf-FX (auch die Haken und Feinregler).
+        for (int i = engine::LensPoliceLights; i < engine::kColorLensCount; ++i)
+            colour.lens[std::size_t(i)] = current.lens[std::size_t(i)];
+        colour.groupBypassMask = (colour.groupBypassMask & ~(7u << 28)) | (current.groupBypassMask & (7u << 28));
+    }
+    colour.effectScale = 1.0f;   // Veyra City: neu gesetzt, sonst bliebe die Stärke des vorigen Looks
+    if (std::isfinite(strength) && std::abs(strength - 1.0) > 1e-6) cityScale(colour, std::clamp(strength, 0.0, 100.0));   // Veyra City
     if (colour.hasLut()) {
         const engine::ColorLutStore luts(runtime::userDataDirectory());
         engine::ColorLutData data;
@@ -439,6 +529,26 @@ bool QmlPlayerBridge::applyColourLook(int index) {
     const bool ok = commitColour(colour);
     veyra::log::info("ui-colour", std::format("look applied index={} layer={} ok={}", index, impl_->colourIndex(), ok));
     return ok;
+}
+bool QmlPlayerBridge::duplicateColourLook(int index) {
+    engine::ColorLookStore store(impl_->dataDir);
+    if (!store.load() || index < 0 || size_t(index) >= store.entries().size()) {
+        emit notice(tr("颜色预设不存在"), true); return false;
+    }
+    const auto look = store.entries()[size_t(index)];
+    const auto taken = [&](const std::wstring& n) {
+        return std::any_of(store.entries().begin(), store.entries().end(), [&](const auto& e) { return e.name == n; });
+    };
+    std::wstring base = look.name;
+    if (base.size() > 36) base.resize(36);
+    while (!base.empty() && base.back() == L' ') base.pop_back();
+    std::wstring name = base + L" Kopie";
+    for (int n = 2; taken(name) && n < 100; ++n) name = base + L" Kopie " + std::to_wstring(n);
+    if (taken(name) || !store.put(name, look.color, false) || !store.save()) {
+        emit notice(tr("颜色预设保存失败：%1").arg(veyra::ui::i18n::text(store.error())), true); return false;
+    }
+    emit colourLibraryChanged();
+    return true;
 }
 bool QmlPlayerBridge::deleteColourLook(int index) {
     engine::ColorLookStore store(impl_->dataDir);

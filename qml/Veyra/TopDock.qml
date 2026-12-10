@@ -16,7 +16,15 @@ Item {
     z: 40
     anchors.top: parent ? parent.top : undefined
     width: parent ? parent.width : 0
-    height: 12 + 46 + 20
+    height: 12 + (46 + 20) * dockScale
+
+    // Veyra City: size and place of the bar (Einstellungen -> Darstellung).
+    readonly property real dockScale: Math.max(0.8, Math.min(1.6, (veyra.preferences.dockScale !== undefined ? veyra.preferences.dockScale : 125) / 100))
+    readonly property string dockPosition: veyra.preferences.dockPosition || "center"
+    // The bar scales around its top centre; these keep its visible edge 16 px from the side.
+    readonly property real barX: dockPosition === "left" ? 16 - bar.width / 2 + bar.width * dockScale / 2
+                               : dockPosition === "right" ? width - 16 - bar.width / 2 - bar.width * dockScale / 2
+                               : (width - bar.width) / 2
 
     required property string currentPage
     signal requestPage(string page)
@@ -65,7 +73,7 @@ Item {
     }
     Rectangle {
         id: handle
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: dockRoot.barX + bar.width / 2 - width / 2
         anchors.top: parent.top
         anchors.topMargin: 5
         width: dockRoot.opened ? 18 : 44
@@ -91,15 +99,18 @@ Item {
     // .dock: black pill, radius 999, 1px hairline, heavy drop shadow.
     Rectangle {
         id: bar
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: dockRoot.barX
+        scale: dockRoot.dockScale
+        transformOrigin: Item.Top
+        Behavior on x { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
         anchors.top: parent.top
-        anchors.topMargin: dockRoot.opened ? 8 : -56
+        anchors.topMargin: dockRoot.opened ? 8 : -(height * dockRoot.dockScale + 12)
         implicitWidth: content.implicitWidth + 20
         height: 44
         radius: height / 2
         antialiasing: true
         color: Theme.dockBg
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.dockBorder
         // Over the picture on the cinema page: cut out of the video window.
         objectName: "videoCover"
@@ -155,6 +166,9 @@ Item {
                     source: Theme.logoImage
                     sourceSize.width: 26
                     fillMode: Image.PreserveAspectFit
+                    // Veyra City: bigger on the start page (it is "selected") and on hover.
+                    scale: dockRoot.currentPage === "home" ? 1.35 : logoHover.hovered ? 1.25 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
                 }
                 HoverHandler { id: logoHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler {
@@ -208,6 +222,9 @@ Item {
                                 color: Theme.dockFg
                                 opacity: dockRoot.currentPage === btn.modelData.id || tip.on ? 1.0 : (Theme.light ? 0.72 : 0.45)
                                 Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
+                                // Veyra City: the open page and the hovered icon grow a little.
+                                scale: dockRoot.currentPage === btn.modelData.id ? 1.45 : btnHover.hovered ? 1.32 : 1
+                                Behavior on scale { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
                             }
                             // M5: .tip 38px below, opacity .15s, scale .85 -> 1 over .3s
                             // --spring from its top centre.
@@ -271,6 +288,8 @@ Item {
                     name: dockRoot.pillHidden ? "eye" : "eyeoff"
                     color: Theme.dockFg
                     opacity: pillHover.hovered ? 1.0 : (Theme.light ? 0.72 : 0.45)
+                    scale: pillHover.hovered ? 1.32 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
                 }
                 Rectangle {
                     objectName: "videoCover"
@@ -308,6 +327,81 @@ Item {
                 ghost: !dockRoot.controllerPanelOpen
                 tip: qsTr("手柄映射")
                 onClicked: dockRoot.requestControllerPanel()
+            }
+
+            // Veyra City: Position der Leiste direkt in der Leiste - Klick schiebt sie weiter
+            // (links -> Mitte -> rechts -> links). Das Symbol zeigt, wo sie gerade sitzt.
+            Item {
+                id: posBtn
+                objectName: "dock-position"
+                readonly property var order: ["left", "center", "right"]
+                readonly property int index: Math.max(0, order.indexOf(dockRoot.dockPosition))
+                implicitWidth: 32
+                implicitHeight: 30
+                scale: posTap.pressed ? 0.86 : 1
+                Behavior on scale { NumberAnimation { duration: Theme.d(450); easing.bezierCurve: Theme.spring } }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: posHover.hovered ? Theme.dockHover : "transparent"
+                    Behavior on color { ColorAnimation { duration: Theme.d(200) } }
+                }
+                // Kleiner Bildschirm mit der Leiste oben an ihrer Stelle.
+                Item {
+                    anchors.centerIn: parent
+                    width: 18; height: 13
+                    opacity: posHover.hovered ? 1.0 : (Theme.light ? 0.72 : 0.45)
+                    scale: posHover.hovered ? 1.32 : 1
+                    Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
+                    Behavior on scale { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 3
+                        color: "transparent"
+                        border.width: 1.5
+                        border.color: Theme.dockFg
+                    }
+                    Rectangle {
+                        y: 3
+                        width: 7; height: 2.5; radius: 1.25
+                        color: Theme.dockFg
+                        x: posBtn.index === 0 ? 3 : posBtn.index === 2 ? parent.width - width - 3 : (parent.width - width) / 2
+                        Behavior on x { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
+                    }
+                }
+                Rectangle {
+                    objectName: "videoCover"
+                    property real coverRadius: 7
+                    readonly property bool on: posHover.hovered
+                    x: (parent.width - width) / 2
+                    y: 38
+                    width: posTipText.implicitWidth + 18
+                    height: posTipText.implicitHeight + 10
+                    radius: 7
+                    color: Theme.popover
+                    border.width: 1
+                    border.color: Theme.light ? Theme.dockBorder : Theme.stroke2
+                    opacity: on ? 1 : 0
+                    visible: opacity > 0
+                    scale: on ? 1 : 0.85
+                    transformOrigin: Item.Top
+                    Behavior on opacity { NumberAnimation { duration: Theme.d(150) } }
+                    Behavior on scale { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
+                    Text {
+                        id: posTipText
+                        anchors.centerIn: parent
+                        text: qsTr("Position der Leiste") + ": " + [qsTr("Links"), qsTr("Mitte"), qsTr("Rechts")][posBtn.index]
+                        color: Theme.t1
+                        font.family: Theme.fontUi
+                        font.pixelSize: 11
+                    }
+                }
+                HoverHandler { id: posHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler {
+                    id: posTap
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: veyra.setPreference("dockPosition", posBtn.order[(posBtn.index + 1) % 3])
+                }
             }
 
             // .dock-live: the engine-running lamp. Lit only when the engine really
@@ -349,6 +443,8 @@ Item {
                         color: whover.hovered && wbtn.modelData.id === "close" ? Theme.err : Theme.dockFg
                         opacity: whover.hovered ? 1.0 : (Theme.light ? 0.72 : 0.45)
                         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
+                        scale: whover.hovered ? 1.32 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
                     }
                     Rectangle {
                         objectName: "videoCover"

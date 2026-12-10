@@ -52,12 +52,19 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   target_include_directories(veyra_virtualcam_transport PUBLIC "${VCAM_VENDOR}/ipc")
   target_compile_definitions(veyra_virtualcam_transport PRIVATE UNICODE _UNICODE)
   include(ExternalProject)
+  # The 32-bit module needs a Visual Studio generator: use the installed one
+  # (VS 2026 ships MSVC 19.5x and no v143 toolset unless added separately).
+  if(MSVC_VERSION GREATER_EQUAL 1950)
+    set(VCAM_X86_GENERATOR "Visual Studio 18 2026")
+  else()
+    set(VCAM_X86_GENERATOR "Visual Studio 17 2022")
+  endif()
   ExternalProject_Add(veyra_virtualcam_x86
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
     BINARY_DIR "${CMAKE_BINARY_DIR}/virtualcam-x86"
     DOWNLOAD_COMMAND "" UPDATE_COMMAND ""
     BUILD_ALWAYS TRUE
-    CMAKE_GENERATOR "Visual Studio 17 2022"
+    CMAKE_GENERATOR "${VCAM_X86_GENERATOR}"
     CMAKE_GENERATOR_PLATFORM Win32
     CMAKE_ARGS
       -DCMAKE_BUILD_TYPE=Release

@@ -2,6 +2,7 @@
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/ui/MaskGeometry.h"
 #include "veyra/ui/RemotePlayResume.h"
+#include <string>
 
 namespace veyra::ui {
 // --- NR protection regions drawn on the picture (#8) ------------------------
@@ -162,6 +163,44 @@ bool QmlPlayerBridge::clearMaskRegions(bool hud) {
     if(hud){endExclusionMove(false);impl_->exclusionSelected=-1;}
     return editProtection([](engine::ChainNode& node){node.protection.regions={};return true;},hud);
 }
+bool QmlPlayerBridge::setMaskRegions(bool hud,const QVariantList& rects) {
+    auto regions=engine::ProtectionSettings{}.regions;
+    if(rects.size()>int(regions.size()))return false;
+    for(int k=0;k<rects.size();++k){
+        const auto m=rects[k].toMap();
+        const double l=m.value("left").toDouble(),t=m.value("top").toDouble(),r=m.value("right").toDouble(),b=m.value("bottom").toDouble();
+        for(double v:{l,t,r,b})if(!std::isfinite(v))return false;
+        if(l<0||t<0||r>1||b>1||l>=r||t>=b)return false;
+        regions[size_t(k)]={float(l),float(t),float(r),float(b),m.value("ellipse").toBool()};
+    }
+    if(hud){endExclusionMove(false);impl_->exclusionSelected=-1;}
+    // Veyra City: the HUD-Schutz regions are detection zones; switch off a whole-region
+    // exclusion that the reverted "Schutzart" step may have left on.
+    const bool ok=editProtection([&](engine::ChainNode& node){node.protection.regions=regions;node.protection.enabled=false;return true;},hud);
+    impl_->maskOverlayGeometry.clear();
+    updateMaskOverlay();
+    return ok;
+}
+bool QmlPlayerBridge::previewMaskRegion(int index,const QVariantMap& m) {
+    auto& i=*impl_;
+    const auto* node=i.chain.firstOf(engine::EffectType::FrameGeneration);
+    if(!node||index<0||index>=int(node->protection.regions.size()))return false;
+    const double l=m.value("left").toDouble(),t=m.value("top").toDouble(),r=m.value("right").toDouble(),b=m.value("bottom").toDouble();
+    for(double v:{l,t,r,b})if(!std::isfinite(v))return false;
+    if(l<0||t<0||r>1||b>1||l>=r||t>=b)return false;
+    // The same preview path as dragging a region in the picture: drawn at once,
+    // handed to the engine only when the slider is released (setMaskRegions).
+    if(!i.exclusionDragging||i.exclusionSelected!=index){
+        i.exclusionOriginal=node->protection.regions[size_t(index)];
+        i.exclusionSelected=index;
+        i.exclusionDragging=true;
+    }
+    i.exclusionPreview={float(l),float(t),float(r),float(b),m.value("ellipse").toBool()};
+    i.cityPreview=m;                 // shape and rounding follow the slider live as well
+    i.maskOverlayGeometry.clear();   // a rounding change alone keeps the bounds: force the redraw
+    updateMaskOverlay();
+    return true;
+}
 bool QmlPlayerBridge::removeMaskRegion(bool hud,int index) {
     if(hud){endExclusionMove(false);impl_->exclusionSelected=-1;}
     if(index<0||index>=int(engine::ProtectionSettings{}.regions.size()))return false;
@@ -224,6 +263,13 @@ bool QmlPlayerBridge::beginExclusionMove(double x,double y) {
         if(mask::contains(node->protection.regions[size_t(k)],uv.first,uv.second)){hit=k;break;}
     selectExclusionRegion(hit);
     if(hit<0)return false;
+    // Veyra City: a locked HUD-Schutz region cannot be dragged in the picture.
+    if(i.prefs.value(QStringLiteral("gtaHud")).toBool()){
+        QVariantList active;
+        for(const auto& item:i.prefs.value(QStringLiteral("gtaHudRegions")).toList())
+            if(item.toMap().value("on",true).toBool())active<<item;
+        if(hit<active.size()&&active[hit].toMap().value("lock").toBool())return false;
+    }
     i.exclusionOriginal=i.exclusionPreview=node->protection.regions[size_t(hit)];
     i.exclusionDragStart=uv;i.exclusionDragging=true;return true;
 }
@@ -235,7 +281,7 @@ void QmlPlayerBridge::updateExclusionMove(double x,double y) {
     updateMaskOverlay();
 }
 bool QmlPlayerBridge::endExclusionMove(bool commit) {
-    auto& i=*impl_;if(!i.exclusionDragging)return false;i.exclusionDragging=false;
+    auto& i=*impl_;i.cityPreview.clear();if(!i.exclusionDragging)return false;i.exclusionDragging=false;
     const auto q=i.exclusionPreview,original=i.exclusionOriginal;const int index=i.exclusionSelected;
     bool ok=false;
     if(commit&&q!=original&&index>=0)ok=editProtection([&](engine::ChainNode& node){
@@ -279,9 +325,36 @@ void QmlPlayerBridge::updateMaskOverlay() {
     {
         Gdiplus::Bitmap canvas(c.right,c.bottom,c.right*4,PixelFormat32bppPARGB,static_cast<BYTE*>(bits));
         Gdiplus::Graphics g(&canvas);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        // Veyra City: the GTA-HUD-Schutz regions carry a colour, a shape and a name (prefs "gtaHudRegions",
+        // the switched-on ones in the order they were handed to the engine).
+        QVariantList cityRegions;
+        if(i.prefs.value(QStringLiteral("gtaHud")).toBool())
+            for(const auto& item:i.prefs.value(QStringLiteral("gtaHudRegions")).toList())
+                if(item.toMap().value("on",true).toBool())cityRegions<<item;
+        const QString cityPalette=i.prefs.value(QStringLiteral("palette"),QStringLiteral("dusk")).toString();
+        const auto cityColour=[&](const QString& id)->Gdiplus::Color{
+            // Same colours as the accent swatches (Theme.cityTint): orange and white follow the palette.
+            if(id==QLatin1String("orange"))return cityPalette==QLatin1String("dusk")?Gdiplus::Color(255,242,135,167)
+                :cityPalette==QLatin1String("light")?Gdiplus::Color(255,229,103,23):Gdiplus::Color(255,255,138,61);
+            if(id==QLatin1String("white"))return Gdiplus::Color(255,250,246,250);
+            if(id==QLatin1String("pink"))return Gdiplus::Color(255,226,85,156);
+            if(id==QLatin1String("sunset"))return Gdiplus::Color(255,243,154,82);
+            if(id==QLatin1String("lavender"))return Gdiplus::Color(255,164,127,216);
+            if(id==QLatin1String("ocean"))return Gdiplus::Color(255,79,179,200);
+            if(id==QLatin1String("peach"))return Gdiplus::Color(255,247,183,155);
+            return Gdiplus::Color(255,255,48,48);
+        };
         for(int k=3;k<geometry.size();++k){const auto b=geometry[k].toList();const bool selected=b[0].toInt()==i.exclusionSelected;
-            Gdiplus::Pen pen(Gdiplus::Color(255,255,48,48),selected?3.0f:2.0f);
-            Gdiplus::SolidBrush fill(Gdiplus::Color(selected?36:12,255,32,32));
+            const int regionIndex=b[0].toInt();
+            QVariantMap city=regionIndex<cityRegions.size()?cityRegions[regionIndex].toMap():QVariantMap{};
+            if(i.exclusionDragging&&regionIndex==i.exclusionSelected&&!i.cityPreview.isEmpty()){
+                if(i.cityPreview.contains("shape"))city["shape"]=i.cityPreview.value("shape");
+                if(i.cityPreview.contains("radius"))city["radius"]=i.cityPreview.value("radius");
+            }
+            const Gdiplus::Color tone=cityColour(city.value("color").toString());
+            const QString cityShape=city.value("shape").toString();
+            Gdiplus::Pen pen(tone,selected?3.0f:2.0f);
+            Gdiplus::SolidBrush fill(Gdiplus::Color(selected?80:56,tone.GetR(),tone.GetG(),tone.GetB()));
             Gdiplus::RectF box(b[1].toFloat(),b[2].toFloat(),std::max(1.0f,b[3].toFloat()-b[1].toFloat()),std::max(1.0f,b[4].toFloat()-b[2].toFloat()));
             if(b[5].toBool()&&adaptiveRatio!=1.0f){
                 // The visible edge must follow the same nonlinear transform as the mask hit test.
@@ -300,8 +373,40 @@ void QmlPlayerBridge::updateMaskOverlay() {
                 g.FillPolygon(&fill,outline.data(),int(outline.size()));
                 g.DrawPolygon(&pen,outline.data(),int(outline.size()));
             }else if(b[5].toBool()){g.FillEllipse(&fill,box);g.DrawEllipse(&pen,box);}
+            else if(cityShape==QLatin1String("triangle")){
+                const Gdiplus::PointF tri[3]={Gdiplus::PointF(box.X+box.Width*0.5f,box.Y),Gdiplus::PointF(box.X+box.Width,box.Y+box.Height),Gdiplus::PointF(box.X,box.Y+box.Height)};
+                g.FillPolygon(&fill,tri,3);g.DrawPolygon(&pen,tri,3);
+            }else if(cityShape==QLatin1String("round")){
+                const float r=std::max(1.0f,std::min(box.Width,box.Height)*float(city.value("radius").toDouble())/100.0f);
+                Gdiplus::GraphicsPath path;const float dd=r*2;
+                path.AddArc(box.X,box.Y,dd,dd,180,90);path.AddArc(box.X+box.Width-dd,box.Y,dd,dd,270,90);
+                path.AddArc(box.X+box.Width-dd,box.Y+box.Height-dd,dd,dd,0,90);path.AddArc(box.X,box.Y+box.Height-dd,dd,dd,90,90);
+                path.CloseFigure();g.FillPath(&fill,&path);g.DrawPath(&pen,&path);
+            }
             else{g.FillRectangle(&fill,box);g.DrawRectangle(&pen,box);}
             if(selected){Gdiplus::SolidBrush handle(Gdiplus::Color(255,255,64,64));g.FillRectangle(&handle,box.X-4,box.Y-4,8.0f,8.0f);}
+            // Veyra City: number and name in the top-left corner of every region.
+            {
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
+                const int number=b[0].toInt()+1;
+                std::wstring label=L"HUD-Schutz Bereich "+std::to_wstring(number);
+                const auto cityName=city.value("name").toString().trimmed();
+                if(!cityName.isEmpty())label+=L" \u00B7 "+cityName.toStdWString();
+                const std::wstring digit=std::to_wstring(number);
+                Gdiplus::FontFamily family(L"Segoe UI");
+                Gdiplus::Font font(&family,13.0f,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+                Gdiplus::RectF measured;
+                g.MeasureString(label.c_str(),-1,&font,Gdiplus::PointF(0,0),&measured);
+                const float d=measured.Height+2.0f,x=box.X+4.0f,y=box.Y+4.0f;
+                Gdiplus::SolidBrush badge(Gdiplus::Color(240,tone.GetR(),tone.GetG(),tone.GetB()));
+                Gdiplus::SolidBrush back(Gdiplus::Color(200,18,8,14));
+                Gdiplus::SolidBrush white(Gdiplus::Color(255,255,255,255));
+                Gdiplus::StringFormat centered;centered.SetAlignment(Gdiplus::StringAlignmentCenter);centered.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                g.FillEllipse(&badge,x,y,d,d);
+                g.DrawString(digit.c_str(),-1,&font,Gdiplus::RectF(x,y,d,d),&centered,&white);
+                g.FillRectangle(&back,x+d+3.0f,y,measured.Width+8.0f,d);
+                g.DrawString(label.c_str(),-1,&font,Gdiplus::PointF(x+d+7.0f,y+1.0f),&white);
+            }
         }
     }
     SIZE size{c.right,c.bottom};POINT origin{};BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
@@ -317,7 +422,7 @@ void QmlPlayerBridge::setCompareMode(int value) {
     if (value < 0 || value > 2 || impl_->compareMode == value) return;
     impl_->compareMode = value;
     if (value != 0) impl_->lastCompareMode = value;
-    if (!impl_->holdKeyDown) impl_->engine.comparison(value, impl_->compareBase, float(impl_->compareSplit));
+    if (!impl_->holdKeyDown) impl_->engine.comparison(impl_->engineCompareMode(), impl_->compareBase, float(impl_->compareSplit));
     veyra::log::info("ui-compare", std::format("mode={} base={} split={:.3f}", value, impl_->compareBase, impl_->compareSplit));
     // Comparison shows real frames only (a generated frame has no original to set beside
     // it), so frame generation pauses while it is on. A field user left split compare on
@@ -330,7 +435,7 @@ bool QmlPlayerBridge::compareBase() const { return impl_->compareBase; }
 void QmlPlayerBridge::setCompareBase(bool value) {
     if (impl_->compareBase == value) return;
     impl_->compareBase = value;
-    if (!impl_->holdKeyDown) impl_->engine.comparison(impl_->compareMode, value, float(impl_->compareSplit));
+    if (!impl_->holdKeyDown) impl_->engine.comparison(impl_->engineCompareMode(), value, float(impl_->compareSplit));
     emit compareChanged();
 }
 double QmlPlayerBridge::compareSplit() const { return impl_->compareSplit; }
@@ -347,7 +452,78 @@ void QmlPlayerBridge::setCompareSplitAt(double fx) {
     if (e.width && e.height) contentWidth = view.renderedSize(float(r.right),float(r.bottom),float(e.width),float(e.height)).first;
     const float left = r.right * .5f - contentWidth * view.centerX;
     i.compareSplit = std::clamp((float(fx) * r.right - left) / std::max(1.0f, contentWidth), 0.0f, 1.0f);
-    if (!i.holdKeyDown) i.engine.comparison(i.compareMode, i.compareBase, float(i.compareSplit));
+    if (!i.holdKeyDown) i.engine.comparison(i.engineCompareMode(), i.compareBase, float(i.compareSplit));
+    emit compareChanged();
+}
+// Veyra City: dasselbe fuer die waagerechte Trennung (Bruchteil der Hoehe des Fensters).
+void QmlPlayerBridge::setCompareSplitAtY(double fy) {
+    auto& i = *impl_;
+    if (!i.videoWindow || !std::isfinite(fy)) return;
+    RECT r{}; GetClientRect(i.videoWindow, &r);
+    if (r.right < 1 || r.bottom < 1) return;
+    const auto e = i.snapshot.metrics.resolution.output;
+    const auto view = i.engine.previewView();
+    float contentHeight = float(r.bottom);
+    if (e.width && e.height) contentHeight = view.renderedSize(float(r.right),float(r.bottom),float(e.width),float(e.height)).second;
+    const float top = r.bottom * .5f - contentHeight * view.centerY;
+    i.compareSplit = std::clamp((float(fy) * r.bottom - top) / std::max(1.0f, contentHeight), 0.0f, 1.0f);
+    if (!i.holdKeyDown) i.engine.comparison(i.engineCompareMode(), i.compareBase, float(i.compareSplit));
+    emit compareChanged();
+}
+// Veyra City: Regler "Trennung" - Lage direkt als Anteil am Bild (0 = links/oben, 1 = rechts/unten).
+void QmlPlayerBridge::setCompareSplit(double fraction) {
+    auto& i = *impl_;
+    if (!std::isfinite(fraction)) return;
+    i.compareSplit = std::clamp(fraction, 0.0, 1.0);
+    if (!i.holdKeyDown) i.engine.comparison(i.engineCompareMode(), i.compareBase, float(i.compareSplit));
+    emit compareChanged();
+}
+// Veyra City: Linie drehen (0..360 Grad, in Zehntelgrad gespeichert).
+void QmlPlayerBridge::setCompareAngle(double degrees) {
+    auto& i = *impl_;
+    if (!std::isfinite(degrees)) return;
+    int tenths = int(std::lround(degrees * 10.0)) % 3600;
+    if (tenths < 0) tenths += 3600;
+    if (i.compareAngle == tenths) return;
+    i.compareAngle = tenths;
+    if (!i.holdKeyDown) i.engine.comparison(i.engineCompareMode(), i.compareBase, float(i.compareSplit));
+    emit compareChanged();
+}
+// Veyra City: Ziehen im Bild bei gedrehter Linie - Lage = Abstand vom Bildmittelpunkt quer zur Linie.
+void QmlPlayerBridge::setCompareSplitAtPoint(double fx, double fy) {
+    auto& i = *impl_;
+    if (!i.videoWindow || !std::isfinite(fx) || !std::isfinite(fy)) return;
+    RECT r{}; GetClientRect(i.videoWindow, &r);
+    if (r.right < 1 || r.bottom < 1) return;
+    const auto e = i.snapshot.metrics.resolution.output;
+    const auto view = i.engine.previewView();
+    float cw = float(r.right), ch = float(r.bottom);
+    if (e.width && e.height) { const auto sz = view.renderedSize(float(r.right),float(r.bottom),float(e.width),float(e.height)); cw = sz.first; ch = sz.second; }
+    const float cx = r.right * .5f + (.5f - view.centerX) * cw, cy = r.bottom * .5f + (.5f - view.centerY) * ch;
+    // Im Bild gerechnet (0..1 in Breite und Hoehe), wie der VideoPresenter.
+    const float u = (float(fx) * r.right - (cx - cw * .5f)) / std::max(1.0f, cw), v = (float(fy) * r.bottom - (cy - ch * .5f)) / std::max(1.0f, ch);
+    const float a = float(i.compareAngle) * 0.1f * 0.0174532925f, ca = std::cos(a), sa = std::sin(a);
+    const float extent = std::max(1e-3f, std::abs(ca) + std::abs(sa));
+    i.compareSplit = std::clamp(.5f + ((u - .5f) * ca + (v - .5f) * sa) / extent, 0.0f, 1.0f);
+    if (!i.holdKeyDown) i.engine.comparison(i.engineCompareMode(), i.compareBase, float(i.compareSplit));
+    emit compareChanged();
+}
+// Veyra City: Beschriftung beider Seiten im Bild (0 aus, 1..3 Stil) - auch in Aufnahmen.
+void QmlPlayerBridge::setCompareLabels(int style) {
+    auto& i = *impl_;
+    style = std::clamp(style, 0, 3);
+    if (i.compareLabels == style) return;
+    i.compareLabels = style;
+    if (!i.holdKeyDown) i.engine.comparison(i.engineCompareMode(), i.compareBase, float(i.compareSplit));
+    emit compareChanged();
+}
+// Veyra City: senkrecht/waagerecht teilen und die Trennlinie im Bild zeigen.
+void QmlPlayerBridge::setCompareStyle(bool horizontal, bool line) {
+    auto& i = *impl_;
+    (void)horizontal;   // Richtung kommt jetzt aus dem Winkel (setCompareAngle)
+    if (i.compareLine == line) return;
+    i.compareLine = line;
+    if (!i.holdKeyDown) i.engine.comparison(i.engineCompareMode(), i.compareBase, float(i.compareSplit));
     emit compareChanged();
 }
 int QmlPlayerBridge::aspectMode() const { return impl_->screenFillActive ? 2 : impl_->aspectMode; }

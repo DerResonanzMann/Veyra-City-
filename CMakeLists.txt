@@ -477,6 +477,15 @@ veyra_add_compute_shader(veyra_shader_color_grade ColorGradePass)
 veyra_add_compute_shader(veyra_shader_color_detail_reduce ColorDetailReduce)
 veyra_add_compute_shader(veyra_shader_color_detail_blur ColorDetailBlur)
 veyra_add_compute_shader(veyra_shader_color_detail_apply ColorDetailApply)
+# Veyra City: Linse & Lichter / Experimentell (CityLensPass).
+veyra_add_compute_shader(veyra_shader_city_lens_down CityLensDown)
+veyra_add_compute_shader(veyra_shader_city_lens_point CityLensPoint)
+veyra_add_compute_shader(veyra_shader_city_lens_stat CityLensStat)
+veyra_add_compute_shader(veyra_shader_city_lens_flare CityLensFlare)
+veyra_add_compute_shader(veyra_shader_city_lens_compose CityLensCompose)
+veyra_add_compute_shader(veyra_shader_city_lens_streak CityLensStreak)
+veyra_add_compute_shader(veyra_shader_city_wanted CityWanted)   # Veyra City: Fahndungs-Look (Erkennung)
+veyra_add_compute_shader(veyra_shader_city_els CityEls)         # Veyra City: Einsatzlicht (ELS-Stil)
 veyra_add_compute_shader(veyra_shader_yuy2_to_linear Yuy2ToLinear)
 veyra_add_compute_shader(veyra_shader_packed_capture PackedCaptureToLinear)
 veyra_add_compute_shader_variant(veyra_shader_y210_input PackedCaptureToLinear Y210ToLinearRgb VEYRA_Y210)
@@ -633,6 +642,7 @@ add_library(veyra_pipeline STATIC
   src/pipeline/ColorGradeTables.cpp
   src/pipeline/ColorGradeInstance.cpp
   src/pipeline/ColorDetailPass.cpp
+  src/pipeline/CityLensPass.cpp
   src/pipeline/AntiAliasPass.cpp
   src/pipeline/SmaaLookupTables.cpp
   src/pipeline/NrInstance.cpp
@@ -722,7 +732,8 @@ target_link_libraries(veyra_amd_hip_preflight_tests PRIVATE veyra_pipeline)
 add_executable(veyra_lmxxf_runtime_metadata_tests tests/integration/LmxxfNrRuntimeMetadataTests.cpp)
 target_compile_features(veyra_lmxxf_runtime_metadata_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_lmxxf_runtime_metadata_tests PRIVATE veyra_pipeline)
-add_dependencies(veyra_pipeline veyra_shader_color_grade veyra_shader_color_detail_reduce veyra_shader_color_detail_blur veyra_shader_color_detail_apply)
+add_dependencies(veyra_pipeline veyra_shader_color_grade veyra_shader_color_detail_reduce veyra_shader_color_detail_blur veyra_shader_color_detail_apply
+  veyra_shader_city_lens_down veyra_shader_city_lens_point veyra_shader_city_lens_stat veyra_shader_city_lens_flare veyra_shader_city_lens_compose veyra_shader_city_lens_streak veyra_shader_city_wanted veyra_shader_city_els)
 # Spatial anti-aliasing (#53): FXAA / SMAA / MLAA ported from SAOG0721/Magpie
 # d687997 (sources and notices: THIRD_PARTY_NOTICES.md). Quality tiers of one
 # source are separate .dxil variants.
@@ -2476,14 +2487,14 @@ endif()
 
 # Layered child subtitle windows require a modern-Windows compatibility manifest.
 if(TARGET veyra_qml_ui)
-  set(VEYRA_RESOURCE_DESCRIPTION "Veyra Video Player")
+  set(VEYRA_RESOURCE_DESCRIPTION "Veyra City")
   set(VEYRA_RESOURCE_INTERNAL_NAME "veyra_qml_ui")
   set(VEYRA_RESOURCE_FILENAME "veyra_qml_ui.exe")
   configure_file(apps/veyra/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/veyra-qml-version.rc @ONLY)
   target_sources(veyra_qml_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/veyra-qml-version.rc)
-  set(VEYRA_RESOURCE_DESCRIPTION "Veyra Launcher")
-  set(VEYRA_RESOURCE_INTERNAL_NAME "Veyra")
-  set(VEYRA_RESOURCE_FILENAME "Veyra.exe")
+  set(VEYRA_RESOURCE_DESCRIPTION "Veyra City")
+  set(VEYRA_RESOURCE_INTERNAL_NAME "Veyra City")
+  set(VEYRA_RESOURCE_FILENAME "Veyra City.exe")
   configure_file(apps/veyra/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/veyra-portable-version.rc @ONLY)
   target_sources(veyra_portable_launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/veyra-portable-version.rc)
   set(VEYRA_RESOURCE_DESCRIPTION "Veyra Update Worker")

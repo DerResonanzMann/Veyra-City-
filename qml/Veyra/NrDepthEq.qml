@@ -18,7 +18,7 @@ Rectangle {
 
     radius: Theme.rCard
     color: Theme.card
-    border.width: 1
+    border.width: Theme.boxBorder
     border.color: Theme.stroke
     implicitHeight: 228
 
@@ -116,7 +116,7 @@ Rectangle {
                 anchors.fill: parent
                 radius: Theme.rCtl
                 color: Theme.card2
-                border.width: 1
+                border.width: Theme.boxBorder
                 border.color: Theme.stroke
             }
 

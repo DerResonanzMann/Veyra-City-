@@ -14,7 +14,7 @@ RowLayout {
     readonly property string action: veyra.runStatusAction
     readonly property string summary: veyra.runStatus + (action.length > 0 ? " · " + action : "")
     readonly property string description: summary + (veyra.runStatusDetail.length > 0 ? " · " + veyra.runStatusDetail : "")
-    readonly property color tone: veyra.runStatusLevel === "ok" ? Theme.ok
+    readonly property color tone: veyra.runStatusLevel === "ok" ? Theme.accent
                                 : veyra.runStatusLevel === "warn" ? Theme.warn
                                 : veyra.runStatusLevel === "err" ? Theme.err : Theme.tint(0.3)
     Item {

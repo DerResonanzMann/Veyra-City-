@@ -20,9 +20,11 @@ Rectangle {
     radius: 9
     // A disabled select reads as such (callers may still set their own opacity).
     opacity: enabled ? 1 : 0.4
-    color: hover.hovered ? Theme.tint(0.09) : Theme.tint(0.05)
+    // Veyra City: wie ein Knopf - dunklere Fläche, sichtbarer Rand, Akzent beim Hover.
+    color: hover.hovered ? Theme.tint(0.12) : (Theme.light ? Theme.tint(0.06) : Qt.rgba(0, 0, 0, 0.28))
     border.width: 1
-    border.color: Theme.stroke
+    border.color: hover.hovered || menu.visible ? Theme.accent : Theme.stroke2
+    Behavior on border.color { ColorAnimation { duration: Theme.d(150) } }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     function openMenu() { menu.openAt(sel, "down") }
     TapHandler { gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: sel.openMenu() }
@@ -44,7 +46,7 @@ Rectangle {
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 12
-        anchors.rightMargin: 10
+        anchors.rightMargin: 5
         Text {
             id: valueLabel
             Layout.fillWidth: true
@@ -57,7 +59,14 @@ Rectangle {
             wrapMode: sel.compactLabel ? Text.NoWrap : Text.Wrap
             elide: sel.compactLabel ? Text.ElideRight : Text.ElideNone
         }
-        VIcon { name: "down"; size: 14; color: Theme.t3 }
+        // Veyra City: Pfeil in einem kleinen Akzent-Feld = "hier aufklappen".
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: 22; implicitHeight: 20
+            radius: 6
+            color: Theme.accentSoft
+            VIcon { anchors.centerIn: parent; name: "down"; size: 13; color: Theme.accent }
+        }
     }
 
     ToolTip.visible: hover.hovered && (sel.compactLabel || valueLabel.truncated)

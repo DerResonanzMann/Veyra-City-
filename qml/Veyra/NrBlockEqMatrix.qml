@@ -100,7 +100,7 @@ ColumnLayout {
                 implicitHeight: 62
                 radius: Theme.rCtl
                 color: Theme.card2
-                border.width: 1
+                border.width: Theme.boxBorder
                 border.color: Theme.stroke
                 ColumnLayout {
                     anchors.fill: parent
@@ -151,7 +151,7 @@ ColumnLayout {
         Layout.preferredHeight: 196
         radius: Theme.rCard
         color: Theme.card2
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.stroke
 
         ColumnLayout {
@@ -355,7 +355,7 @@ ColumnLayout {
         implicitHeight: 46
         radius: Theme.rCtl
         color: Theme.card2
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.stroke
         readonly property var sel: visible ? eqRoot.blockAxes[eqRoot.selectedIdx] : null
         RowLayout {

@@ -17,7 +17,7 @@ Item {
     // tooltip names the orb instead.
     property bool showLabel: true
     readonly property color tone: !known ? Theme.tint(0.25)
-                                : fraction < 0.7 ? Theme.ok : fraction < 1.0 ? Theme.warn : Theme.err
+                                : fraction < 0.7 ? Theme.accent : fraction < 1.0 ? Theme.warn : Theme.err
     implicitWidth: Math.max(size, labelText.implicitWidth)
     implicitHeight: showLabel ? size + 4 + labelText.implicitHeight : size
     // The ring is only a few dozen pixels across. Sub-percent changes do
@@ -113,7 +113,9 @@ Item {
         font.family: Theme.fontUi
         font.pixelSize: 10
     }
+    // Veyra City: eigene, ausfuehrliche Erklaerung (z. B. GPU-Auslastung) statt der einfachen Tooltip-Zeile.
+    property bool customTip: false
     HoverHandler { id: orbHover }
-    ToolTip.visible: orbHover.hovered && (orb.tip.length > 0 || !orb.showLabel)
+    ToolTip.visible: orbHover.hovered && !orb.customTip && (orb.tip.length > 0 || !orb.showLabel)
     ToolTip.text: (orb.showLabel ? "" : orb.label + "：") + orb.tip
 }

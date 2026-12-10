@@ -508,6 +508,7 @@ Rectangle {
                             Layout.preferredWidth: bar.compact ? 48 : 60
                             Layout.preferredHeight: 28
                             from: 0; to: veyra.maximumVolume; value: veyra.volume; inputScale: 100
+                            detent: 1   // Veyra City: Strich am Standardwert
                             defaultValue: 1
                             valueFromModel: true
                             fullKnobHitArea: true

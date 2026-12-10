@@ -180,7 +180,7 @@ ColumnLayout {
         implicitHeight: deviceInfo.implicitHeight + 24
         color: Theme.card2
         radius: Theme.rCard
-        border.width: 1
+        border.width: Theme.boxBorder
         border.color: Theme.stroke2
         RowLayout {
             id: deviceInfo
@@ -461,7 +461,7 @@ ColumnLayout {
             background: Rectangle {
                 radius: Theme.rCtl
                 color: Theme.card2
-                border.width: 1
+                border.width: Theme.boxBorder
                 border.color: profiles.activeFocus ? Theme.accent : Theme.stroke2
             }
             contentItem: Text {

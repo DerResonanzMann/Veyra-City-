@@ -25,6 +25,13 @@ public:
         // and the frame's scheduled scanout/deadline. Consumers that stamp on a
         // presentation grid add this offset so early flips do not distort cadence.
         int64_t pacingOffset100ns=0;
+        // Veyra City: geteilte Ansicht auch in Aufnahme und Sofortwiederholung. Nur bei echten Bildern
+        // mit gültigem Vergleichsbild gesetzt (sonst nullptr / compare[0] = 0).
+        // compareReference: Original, linear R16G16B16A16_FLOAT; COMMON on entry, must be left in COMMON.
+        // compare: [0] Art (1 ganz Original, 2 geteilt) [1] cos [2] sin [3] Trennlinie (1/0)
+        //          [4] [5] Punkt auf der Linie (0..1 im Bild) [6] SDR-Weiß im HDR (1/0) [7] frei
+        ID3D12Resource* compareReference=nullptr;
+        float compare[8]{};
     };
     virtual ~PresentCapture()=default;
     // true: must present even on a static/paused frame (e.g. screenshot or

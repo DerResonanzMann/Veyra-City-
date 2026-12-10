@@ -75,7 +75,7 @@ DialogLayer {
                 implicitHeight: 54
                 radius: 12
                 color: Theme.card2
-                border.width: 1
+                border.width: Theme.boxBorder
                 border.color: Theme.stroke
                 readonly property bool isDefault: veyra.defaultPresetIndex === modelData.index
                 // .prow.bye (M41): shrink and fade over .25s, then delete.

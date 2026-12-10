@@ -1,5 +1,8 @@
 // QML bridge: Playback responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include <algorithm>
+#include <functional>
+#include <optional>
 #include "../LiveTranslation.h"
 
 #include <QCollator>
@@ -7,6 +10,7 @@
 #include <regex>
 #include "veyra/pipeline/NrReuse.h"
 #include "veyra/ui/NetworkHistory.h"
+#include "veyra/engine/CaptureScale.h"
 
 namespace veyra::ui {
 // --- playback ---------------------------------------------------------------
@@ -128,13 +132,51 @@ bool QmlPlayerBridge::scanoutStatsActive() const {
     const auto& s = impl_->snapshot;
     return !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();
 }
-bool QmlPlayerBridge::scanoutFpsKnown() const { return scanoutStatsActive(); }
-double QmlPlayerBridge::scanoutFps() const { return scanoutStatsActive() ? *impl_->snapshot.scanoutFps : 0.0; }
+// Veyra City: with XeSS the SDK presents its own frames and Windows reports no
+// scanout. Instead of "—" show an estimate from the SDK present pace, capped at
+// the monitor refresh (flip without tearing never shows more). Marked with "≈".
+namespace {
+constexpr double kXessLowWindowSeconds = 8.0;   // ~10 s window, at least 8 s of samples
+}
+bool QmlPlayerBridge::scanoutEstimated() const {
+    return !scanoutStatsActive() && xessPresenting(impl_->snapshot);
+}
+static double xessDisplayEstimate(const engine::PlayerSnapshot& s, double refreshHz) {
+    const double fps = s.metrics.flow.xessSdkSubmitFps;
+    return refreshHz > 1.0 ? std::min(fps, refreshHz) : fps;
+}
+bool QmlPlayerBridge::scanoutFpsKnown() const { return scanoutStatsActive() || scanoutEstimated(); }
+double QmlPlayerBridge::scanoutFps() const {
+    if (scanoutStatsActive()) return *impl_->snapshot.scanoutFps;
+    return scanoutEstimated() ? xessDisplayEstimate(impl_->snapshot, impl_->displayRefreshHz) : 0.0;
+}
+// Mean of the slowest 1 % of the SDK present intervals (at least one sample).
+static std::optional<double> xessLowEstimate(const std::deque<std::pair<std::chrono::steady_clock::time_point, double>>& samples) {
+    if (samples.size() < 20) return std::nullopt;
+    const double span = std::chrono::duration<double>(samples.back().first - samples.front().first).count();
+    if (span < kXessLowWindowSeconds) return std::nullopt;
+    std::vector<double> v;
+    v.reserve(samples.size());
+    for (const auto& sample : samples) v.push_back(sample.second);
+    std::sort(v.begin(), v.end(), std::greater<double>());
+    const size_t n = std::max<size_t>(1, (v.size() + 99) / 100);
+    double sum = 0.0;
+    for (size_t k = 0; k < n; ++k) sum += v[k];
+    const double ms = sum / double(n);
+    if (!(ms > 0.0) || !std::isfinite(ms)) return std::nullopt;
+    return 1000.0 / ms;
+}
 bool QmlPlayerBridge::scanoutLowFpsKnown() const {
-    return scanoutStatsActive() && impl_->snapshot.scanoutDisplayLow1Fps.has_value();
+    if (scanoutStatsActive()) return impl_->snapshot.scanoutDisplayLow1Fps.has_value();
+    return scanoutEstimated() && xessLowEstimate(impl_->xessPaceSamples).has_value();
 }
 double QmlPlayerBridge::scanoutLowFps() const {
-    return scanoutLowFpsKnown() ? *impl_->snapshot.scanoutDisplayLow1Fps : 0.0;
+    if (scanoutStatsActive())
+        return impl_->snapshot.scanoutDisplayLow1Fps ? *impl_->snapshot.scanoutDisplayLow1Fps : 0.0;
+    if (!scanoutEstimated()) return 0.0;
+    const auto low = xessLowEstimate(impl_->xessPaceSamples);
+    // Never above the Anzeige estimate itself.
+    return low ? std::min(*low, xessDisplayEstimate(impl_->snapshot, impl_->displayRefreshHz)) : 0.0;
 }
 bool QmlPlayerBridge::scanoutComposed() const { return impl_->snapshot.scanoutComposed; }
 double QmlPlayerBridge::scanoutDrops() const {
@@ -157,9 +199,13 @@ QString QmlPlayerBridge::scanoutFpsHint() const {
         return tr("真实上屏帧率（独立翻转，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2")
             .arg(drops, repeats);
     }
+    if (scanoutEstimated())
+        return tr("Geschätzt aus dem XeSS-Ausgabetakt, höchstens so hoch wie die Monitorfrequenz – Windows kann die echte Anzeige mit XeSS nicht messen");
     return tr("允许撕裂或 XeSS 模式下 Windows 无法直接统计真实上屏");
 }
 QString QmlPlayerBridge::scanoutLowFpsHint() const {
+    if (scanoutEstimated())
+        return tr("Geschätzt: langsamste 1 % der XeSS-Ausgabeabstände der letzten 10 s (in FPS) – keine echte Anzeige-Messung, braucht ca. 10 s");
     return tr("仅统计最近 10 秒真实上屏间隔的最慢 1% 均值（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计");
 }
 double QmlPlayerBridge::lateMs() const { return impl_->snapshot.lateMs; }
@@ -718,7 +764,7 @@ void QmlPlayerBridge::setWindowMask(QObject* window, const QRectF& rect, qreal r
 void QmlPlayerBridge::holdOriginal(bool held) {
     // Releasing the key returns to whatever the 显示 page chose (off or split).
     if (held) impl_->engine.comparison(1, false);
-    else impl_->engine.comparison(impl_->compareMode, impl_->compareBase, float(impl_->compareSplit));
+    else impl_->engine.comparison(impl_->engineCompareMode(), impl_->compareBase, float(impl_->compareSplit));
     veyra::log::info("ui-compare", held ? "hold original on" : "hold original off");
 }
 void QmlPlayerBridge::stepFrame(int direction) {
@@ -747,6 +793,8 @@ bool QmlPlayerBridge::takeScreenshot() {
     const auto hdrMode = modeStr == QLatin1String("both") ? sink::HdrScreenshotMode::Both
         : modeStr == QLatin1String("hdr") ? sink::HdrScreenshotMode::HdrOnly
         : sink::HdrScreenshotMode::AutoSdr;
+    // Veyra City: gewählte Screenshot-Auflösung (Bildhöhe; 0 = wie das gezeigte Bild).
+    engine::screenshotTargetHeight().store(uint32_t(std::clamp(impl_->prefInt("screenshotHeight", 0), 0, 2160)));
     impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision,hdrMode);
     impl_->pendingScreenshot=path;
     impl_->pendingScreenshotDeadline=QDateTime::currentMSecsSinceEpoch()+30000;

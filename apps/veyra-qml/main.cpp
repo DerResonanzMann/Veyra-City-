@@ -23,6 +23,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QTimer>
 #include <atomic>
 #include <QPointer>
@@ -52,6 +53,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <vector>
@@ -212,6 +214,70 @@ HWND createVideoWindow() {
         veyra::log::error("qml", std::format("CreateWindowExW failed err={}", GetLastError()));
     }
     return created;
+}
+
+// Veyra City: one taskbar button. Veyra.exe (the launcher in the package root)
+// starts app\veyra_qml_ui.exe; without an explicit AppUserModelID Windows treats
+// them as two programs, so a pinned Veyra.exe and the running window show up as
+// two separate taskbar icons. Both get the same ID, and the window tells the
+// taskbar to relaunch through Veyra.exe when it is pinned.
+static const wchar_t* kVeyraCityAppId = L"VeyraCity.Veyra";
+// Veyra City: a click outside a text field takes the keyboard away from it, as everywhere
+// else in Windows - otherwise shortcuts (e.g. V = compare) keep typing into the field.
+class CityFocusFilter : public QObject {
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() != QEvent::MouseButtonPress) return false;
+        auto* window = qobject_cast<QQuickWindow*>(watched);
+        if (!window) return false;
+        QQuickItem* focus = window->activeFocusItem();
+        if (!focus || !(focus->inherits("QQuickTextInput") || focus->inherits("QQuickTextEdit"))) return false;
+        const QPointF local = focus->mapFromScene(static_cast<QMouseEvent*>(event)->scenePosition());
+        if (!focus->contains(local)) {
+            // Erst dem Feld selbst den Fokus nehmen: liegt es in einem FocusScope (Loader,
+            // ScrollView, Pro-Seite), gibt forceActiveFocus() auf dem contentItem den Fokus
+            // sonst sofort wieder an genau dieses Feld zurück - man tippt dann weiter hinein.
+            focus->setFocus(false, Qt::MouseFocusReason);
+            window->contentItem()->forceActiveFocus(Qt::MouseFocusReason);
+        }
+        return false;   // the click itself still goes where it was aimed
+    }
+};
+static void setCityRelaunchProperties(HWND hwnd) {
+    if (!hwnd) return;
+    wchar_t self[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, self, MAX_PATH)) return;
+    std::filesystem::path exe(self);
+    std::filesystem::path launcher = exe.parent_path().parent_path() / portable::launcherName;
+    std::error_code ec;
+    if (!std::filesystem::exists(launcher, ec)) launcher = exe.parent_path().parent_path() / portable::legacyLauncherName;
+    if (!std::filesystem::exists(launcher, ec)) launcher = exe;
+    const std::wstring command = L"\"" + launcher.wstring() + L"\"";
+    // Icon from this exe (it carries the Veyra City icon; Veyra.exe is not rebuilt).
+    const std::wstring icon = exe.wstring() + L",0";
+    IPropertyStore* store = nullptr;
+    if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))) || !store) return;
+    // System.AppUserModel.* (propkey.h), written out to avoid the GUID-definition dance.
+    const GUID fmtid{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}};
+    const auto setString = [&](DWORD pid, const std::wstring& value) {
+        PROPERTYKEY key{fmtid, pid};
+        PROPVARIANT pv{};
+        const size_t bytes = (value.size() + 1) * sizeof(wchar_t);
+        pv.vt = VT_LPWSTR;
+        pv.pwszVal = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
+        if (!pv.pwszVal) return;
+        std::memcpy(pv.pwszVal, value.c_str(), bytes);
+        store->SetValue(key, pv);
+        PropVariantClear(&pv);
+    };
+    setString(5, kVeyraCityAppId);   // ID
+    setString(2, command);           // RelaunchCommand
+    setString(3, icon);              // RelaunchIconResource
+    setString(4, L"Veyra City");     // RelaunchDisplayNameResource
+    store->Commit();
+    store->Release();
 }
 
 // Places the native video window at the QML item's position. Qt reports the
@@ -917,6 +983,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         veyra::log::info("app", std::format("CUDA compute cache maxSize={} (compiled VFG kernels are kept between sessions)", std::string(value, value + wcslen(value))));
     }
     logStartupStage(startupOrigin, "qapplication-start");
+    SetCurrentProcessExplicitAppUserModelID(kVeyraCityAppId);   // Veyra City: ein Taskleisten-Symbol
     QApplication app(argc, argv);
     // Qt does not automatically use the executable's Win32 icon for its windows.
     // Load the same embedded multi-size resource for the taskbar and Alt+Tab.
@@ -1304,6 +1371,8 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                               logPath);
         return 1;
     }
+    setCityRelaunchProperties(reinterpret_cast<HWND>(window->winId()));   // Veyra City
+    window->installEventFilter(new CityFocusFilter(window));            // Veyra City
     logStartupStage(startupOrigin, "qml-window-ready");
     if (testSize.isValid()) window->resize(testSize);
 
@@ -1817,10 +1886,12 @@ int main(int argc, char** argv) {
                     for (int i = 1; i < count; ++i) args << QString::fromWCharArray(wide[i]);
                     LocalFree(wide);
                 }
-                const auto launcherPath = root / portable::launcherName;
+                auto launcherPath = root / portable::launcherName;
+                // Veyra City: ältere Pakete haben noch "Veyra.exe".
+                if (std::error_code ec; !std::filesystem::exists(launcherPath, ec)) launcherPath = root / portable::legacyLauncherName;
                 if (QProcess::startDetached(QString::fromStdWString(launcherPath.wstring()), args)) return 0;
-                const std::wstring message = /* i18n: bilingual */ L"无法启动根目录的 Veyra.exe，可能已被删除或被安全软件拦截。\n请检查 Windows 安全中心的保护历史记录，或使用官方安装包修复。\n\n"
-                    L"Could not start Veyra.exe. It may be missing or blocked by security software. Check Protection history or repair with the official installer.\n\n"
+                const std::wstring message = /* i18n: bilingual */ L"无法启动根目录的 Veyra City.exe，可能已被删除或被安全软件拦截。\n请检查 Windows 安全中心的保护历史记录，或使用官方安装包修复。\n\n"
+                    L"Could not start Veyra City.exe. It may be missing or blocked by security software. Check Protection history or repair with the official installer.\n\n"
                     + launcherPath.wstring();
                 MessageBoxW(nullptr, message.c_str(), L"Veyra", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
                 return 1;

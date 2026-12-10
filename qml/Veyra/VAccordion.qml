@@ -96,7 +96,7 @@ Rectangle {
     implicitHeight: headerHeight + (open ? body.implicitHeight + bodyTopGap + body.Layout.bottomMargin : 0)
     radius: 12
     color: Theme.card2
-    border.width: 1
+    border.width: Theme.boxBorder
     border.color: open ? Theme.stroke2 : Theme.stroke
     Behavior on border.color { ColorAnimation { duration: Theme.d(250) } }
     Behavior on implicitHeight {
@@ -187,12 +187,23 @@ Rectangle {
                     onToggled: checked => acc.toggled(checked)
                 }
 
-                // .chev rotates 90 degrees when the card is open.
-                VIcon {
-                    name: "right"
-                    color: Theme.t3
-                    rotation: acc.open ? 90 : 0
-                    Behavior on rotation { NumberAnimation { duration: Theme.d(450); easing.bezierCurve: Theme.spring } }
+                // Veyra City: Auf-/Zuklapp-Knopf als kleines Kästchen (wie im Tab GTA VI); der Pfeil dreht sich beim Öffnen.
+                Rectangle {
+                    implicitWidth: 22
+                    implicitHeight: 22
+                    radius: 6
+                    color: chevHover.hovered ? Theme.tint(0.12) : (Theme.light ? Theme.tint(0.06) : Qt.rgba(0, 0, 0, 0.28))
+                    border.width: 1
+                    border.color: chevHover.hovered || acc.open ? Theme.accent : Theme.stroke2
+                    HoverHandler { id: chevHover }
+                    VIcon {
+                        anchors.centerIn: parent
+                        name: "down"
+                        size: 13
+                        color: Theme.t1
+                        rotation: acc.open ? 180 : 0
+                        Behavior on rotation { NumberAnimation { duration: Theme.d(450); easing.bezierCurve: Theme.spring } }
+                    }
                 }
             }
 

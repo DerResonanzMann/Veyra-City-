@@ -1,3 +1,4 @@
+#include <cmath>
 #include "veyra/engine/VideoPresenter.h"
 #include "veyra/engine/DoviCurveAdapter.h" // custom: Dolby Vision level 1 -> curve
 #include "veyra/diagnostics/PresentCallTrace.h"
@@ -9,6 +10,40 @@
 #include <cstdlib> // std::getenv (custom: Dolby Vision follow switch)
 #include <array>
 #include <memory>
+#include <vector>
+#include <algorithm>
+namespace {
+// Veyra City: Beschriftung der geteilten Ansicht (Vorher/Nachher, Before/After, Original/Veyra) in einer
+// 5x7-Pixelschrift. Dasselbe Layout steht in RgbToNv12.hlsl (Aufnahme) - beide gleich halten.
+// Zeichen: A B C E F G H I L N O R T V Y; Bit (Zeile*5 + Spalte), Zeile 0 oben, Spalte 0 links.
+constexpr uint32_t kCityGlyph[15][2]={{0x631FC62Eu,0x4u},{0xE317C62Fu,0x3u},{0xA210862Eu,0x3u},{0xC217843Fu,0x7u},{0x4217843Fu,0x0u},{0xA31E862Eu,0x7u},{0x631FC631u,0x4u},{0x8842108Eu,0x3u},{0xC2108421u,0x7u},{0x631CD671u,0x4u},{0xA318C62Eu,0x3u},{0x5257C62Fu,0x4u},{0x0842109Fu,0x1u},{0x1518C631u,0x1u},{0x08422A31u,0x1u}};
+constexpr int kCityText[6][8]={{13,10,11,6,3,11,-1,-1},{9,0,2,6,6,3,11,-1},{1,3,4,10,11,3,-1,-1},
+                               {0,4,12,3,11,-1,-1,-1},{10,11,7,5,7,9,0,8},{13,3,14,11,0,-1,-1,-1}};
+int cityTextLength(int text){int n=0;while(n<8&&kCityText[text][n]>=0)++n;return n;}
+bool cityGlyphBit(int glyph,int row,int col){const int b=row*5+col;return b<32?((kCityGlyph[glyph][0]>>b)&1u)!=0:((kCityGlyph[glyph][1]>>(b-32))&1u)!=0;}
+struct CityLabelBox{float left,top,width,height,px;};
+// Kästchen 0 = Original-Seite (in der Ecke), 1 = bearbeitete Seite (gleich neben der Trennlinie, wandert mit).
+// Linie eher senkrecht: beide unten; eher waagerecht: beide links. Alles in Pixeln des Bildes. Kommt die Linie
+// an den Rand, fährt die Beschriftung mit aus dem Bild hinaus (sie bleibt immer auf ihrer Seite der Linie).
+void cityLabelLayout(int style,float cs,float sn,float pu,float pv,float imgL,float imgT,float imgW,float imgH,CityLabelBox out[2]){
+    const float px=std::max(2.0f,std::round(imgH/360.0f));
+    const float m=4.0f*px,h=11.0f*px;
+    float w[2];
+    for(int k=0;k<2;++k)w[k]=float(cityTextLength((style-1)*2+k))*6.0f*px+5.0f*px;
+    const float imgR=imgL+imgW,imgB=imgT+imgH;
+    float bl,bt,al,at;
+    if(std::abs(cs)>=std::abs(sn)){
+        bt=at=imgB-m-h;
+        const float v=(bt+h*.5f-imgT)/imgH;const float u=pu-(v-pv)*sn/cs;const float xl=imgL+u*imgW;
+        if(cs>0){bl=std::min(imgL+m,xl-m-w[0]);al=xl+m;}else{bl=std::max(imgR-m-w[0],xl+m);al=xl-m-w[1];}
+    }else{
+        bl=al=imgL+m;
+        const float u=(al+w[1]*.5f-imgL)/imgW;const float v=pv-(u-pu)*cs/sn;const float yl=imgT+v*imgH;
+        if(sn>0){bt=std::min(imgT+m,yl-m-h);at=yl+m;}else{bt=std::max(imgB-m-h,yl+m);at=yl-m-h;}
+    }
+    out[0]={bl,bt,w[0],h,px};out[1]={al,at,w[1],h,px};
+}
+}
 namespace veyra::engine {
 bool VideoPresenter::beginSourceInput(uint64_t stallUs){
     if(!reflexInputFrame_&&reflex_.active())reflexInputFrame_=reflex_.begin(stallUs);
@@ -810,6 +845,9 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     float dims[20]{};
     int overlayCorner=-1;
     bool probeIssued=false;
+    // Veyra City: geteilte Ansicht auch in Aufnahme und Sofortwiederholung (Werte wie im Fenster).
+    ID3D12Resource* captureCompareRef=nullptr;
+    float captureCompare[8]{};
     if(fastCopy1to1){
         D3D12_RESOURCE_BARRIER copyBarriers[2]{};
         copyBarriers[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -1021,8 +1059,122 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             }
             D3D12_RESOURCE_BARRIER b{};b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition.pResource=reference;b.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;b.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;b.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;list->ResourceBarrier(1,&b);
             dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,20,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
-            if(comparison==2)rect.right=LONG(std::clamp((rc.right*.5f+(std::clamp(split,0.0f,1.0f)-view.centerX)*renderW)*sink_.bufferWidth()/rc.right,0.0f,float(sink_.bufferWidth())));list->RSSetScissorRects(1,&rect);list->DrawInstanced(3,1,0,0);
+            // Veyra City: Modus 2 = Teilen; Bit 32 = Trennlinie zeichnen; Bits 8..19 = Drehung in Zehntelgrad + 1.
+            // Gerechnet wird im Bild selbst (0..1 in Breite und Hoehe): 0 Grad = senkrecht, links Original,
+            // 90 = waagerecht, oben Original, 45 und 135 = genau von Ecke zu Ecke - egal welches Seitenverhaeltnis.
+            const int compareKind=comparison&15;
+            const int compareTenths=((comparison>>8)&4095)?(((comparison>>8)&4095)-1):0;
+            const float cmpAngle=float(compareTenths)*0.1f*0.0174532925f;
+            const float cmpCos=std::cos(cmpAngle),cmpSin=std::sin(cmpAngle);
+            const LONG cmpBufW=LONG(sink_.bufferWidth()),cmpBufH=LONG(sink_.bufferHeight());
+            // Bild (ohne Raender) in Pufferpixeln.
+            const float cmpScaleX=float(cmpBufW)/float(std::max<LONG>(1,rc.right)),cmpScaleY=float(cmpBufH)/float(std::max<LONG>(1,rc.bottom));
+            const float cmpW=std::max(1.0f,renderW*cmpScaleX),cmpH=std::max(1.0f,renderH*cmpScaleY);
+            const float cmpL=(rc.right*.5f+(0.5f-view.centerX)*renderW)*cmpScaleX-cmpW*.5f;
+            const float cmpT=(rc.bottom*.5f+(0.5f-view.centerY)*renderH)*cmpScaleY-cmpH*.5f;
+            // Punkt auf der Linie (0..1 im Bild): Mitte, quer zur Linie um die Linienposition verschoben.
+            const float cmpOff=(std::clamp(split,0.0f,1.0f)-0.5f)*(std::abs(cmpCos)+std::abs(cmpSin));
+            const float cmpPu=0.5f+cmpOff*cmpCos,cmpPv=0.5f+cmpOff*cmpSin;
+            const int cmpQuarter=(compareTenths%900==0)?compareTenths/900:-1;   // 0..3 = genau senkrecht/waagerecht
+            captureCompareRef=reference;
+            captureCompare[0]=compareKind==2?2.0f:1.0f;captureCompare[1]=cmpCos;captureCompare[2]=cmpSin;
+            captureCompare[3]=(compareKind==2&&(comparison&32))?1.0f:0.0f;captureCompare[4]=cmpPu;captureCompare[5]=cmpPv;
+            captureCompare[6]=graph.videoHdrActive()?1.0f:0.0f;
+            const bool cmpSteep=std::abs(cmpCos)>=std::abs(cmpSin);             // Linie eher senkrecht -> Zeilen-Streifen
+            const LONG cmpStrip=std::max<LONG>(2,(cmpSteep?cmpBufH:cmpBufW)/540);
+            // Linie: x (Puffer) in Zeile y, bzw. y in Spalte x.
+            auto lineX=[&](float y){const float v=(y-cmpT)/cmpH;const float u=cmpPu-(v-cmpPv)*cmpSin/cmpCos;return cmpL+u*cmpW;};
+            auto lineY=[&](float x){const float u=(x-cmpL)/cmpW;const float v=cmpPv-(u-cmpPu)*cmpCos/cmpSin;return cmpT+v*cmpH;};
+            if(compareKind==2&&cmpQuarter>=0){
+                const LONG px=std::clamp<LONG>(LONG(cmpL+cmpPu*cmpW),0,cmpBufW),py=std::clamp<LONG>(LONG(cmpT+cmpPv*cmpH),0,cmpBufH);
+                if(cmpQuarter==0)rect.right=px; else if(cmpQuarter==1)rect.bottom=py; else if(cmpQuarter==2)rect.left=px; else rect.top=py;
+                list->RSSetScissorRects(1,&rect);list->DrawInstanced(3,1,0,0);
+            } else if(compareKind==2){
+                // Gedrehte Linie: das Original in schmalen Streifen zeichnen, jeder Streifen bis zur Linie.
+                if(cmpSteep){
+                    for(LONG y0=0;y0<cmpBufH;y0+=cmpStrip){
+                        const LONG xl=LONG(std::clamp(lineX(float(y0)+float(cmpStrip)*.5f),0.0f,float(cmpBufW)));
+                        const D3D12_RECT strip=cmpCos>0?D3D12_RECT{0,y0,xl,std::min(cmpBufH,y0+cmpStrip)}:D3D12_RECT{xl,y0,cmpBufW,std::min(cmpBufH,y0+cmpStrip)};
+                        if(strip.right<=strip.left)continue;
+                        list->RSSetScissorRects(1,&strip);list->DrawInstanced(3,1,0,0);
+                    }
+                } else {
+                    for(LONG x0=0;x0<cmpBufW;x0+=cmpStrip){
+                        const LONG yl=LONG(std::clamp(lineY(float(x0)+float(cmpStrip)*.5f),0.0f,float(cmpBufH)));
+                        const D3D12_RECT strip=cmpSin>0?D3D12_RECT{x0,0,std::min(cmpBufW,x0+cmpStrip),yl}:D3D12_RECT{x0,yl,std::min(cmpBufW,x0+cmpStrip),cmpBufH};
+                        if(strip.bottom<=strip.top)continue;
+                        list->RSSetScissorRects(1,&strip);list->DrawInstanced(3,1,0,0);
+                    }
+                }
+                list->RSSetScissorRects(1,&rect);
+            } else {
+                list->RSSetScissorRects(1,&rect);list->DrawInstanced(3,1,0,0);
+            }
             std::swap(b.Transition.StateBefore,b.Transition.StateAfter);list->ResourceBarrier(1,&b);
+            if(compareKind==2&&(comparison&32)){
+                // Duenne Linie im Veyra-City-Pink (#E2559C), Helligkeit passend zur Ausgabe (HDR ca. 200 nits).
+                const LONG thick=std::max<LONG>(1,cmpBufW/2560);
+                const bool hdr10=graph.hdr10Output(),scRgb=!hdr10&&graph.hdrOutput();
+                const float lineColor[4]{hdr10?0.512f:scRgb?1.901f:0.886f,hdr10?0.387f:scRgb?0.227f:0.333f,hdr10?0.463f:scRgb?0.831f:0.612f,1.0f};
+                auto clearLine=[&](LONG l,LONG t,LONG r,LONG bt){
+                    const D3D12_RECT lr{std::clamp<LONG>(l,0,cmpBufW),std::clamp<LONG>(t,0,cmpBufH),std::clamp<LONG>(r,0,cmpBufW),std::clamp<LONG>(bt,0,cmpBufH)};
+                    if(lr.right>lr.left&&lr.bottom>lr.top)list->ClearRenderTargetView(rtv,lineColor,1,&lr);
+                };
+                // Nur innerhalb des Bildes (nicht in den schwarzen Raendern).
+                const LONG imgL=LONG(cmpL),imgR=LONG(cmpL+cmpW),imgT=LONG(cmpT),imgB=LONG(cmpT+cmpH);
+                if(cmpSteep){
+                    const float slope=std::abs(cmpSin/cmpCos)*cmpW/cmpH;   // Pufferpixel in x je Pixel in y
+                    const LONG reach=thick+LONG(std::ceil(slope*float(cmpStrip)*.5f));
+                    for(LONG y0=std::max<LONG>(0,imgT);y0<std::min(cmpBufH,imgB);y0+=cmpStrip){
+                        const LONG xl=LONG(lineX(float(y0)+float(cmpStrip)*.5f));
+                        if(xl<imgL||xl>imgR)continue;
+                        clearLine(xl-reach/2,y0,xl-reach/2+std::max<LONG>(thick,reach),std::min(y0+cmpStrip,imgB));
+                    }
+                } else {
+                    const float slope=std::abs(cmpCos/cmpSin)*cmpH/cmpW;   // Pufferpixel in y je Pixel in x
+                    const LONG reach=thick+LONG(std::ceil(slope*float(cmpStrip)*.5f));
+                    for(LONG x0=std::max<LONG>(0,imgL);x0<std::min(cmpBufW,imgR);x0+=cmpStrip){
+                        const LONG yl=LONG(lineY(float(x0)+float(cmpStrip)*.5f));
+                        if(yl<imgT||yl>imgB)continue;
+                        clearLine(x0,yl-reach/2,std::min(x0+cmpStrip,imgR),yl-reach/2+std::max<LONG>(thick,reach));
+                    }
+                }
+            }
+            // Veyra City: Beschriftung beider Seiten (Schalter "Beschriftung im Bild"), Stil in Bits 20..21.
+            const int labelStyle=(comparison>>20)&3;
+            if(compareKind==2&&labelStyle>0){
+                const bool hdr10L=graph.hdr10Output(),scRgbL=!hdr10L&&graph.hdrOutput();
+                const float inkV=hdr10L?0.58f:scRgbL?2.5f:0.95f,backV=scRgbL?0.003f:0.07f;
+                const float ink[4]{inkV,inkV,inkV,1.0f},back[4]{backV,backV,backV,1.0f};
+                CityLabelBox boxes[2];
+                cityLabelLayout(labelStyle,cmpCos,cmpSin,cmpPu,cmpPv,cmpL,cmpT,cmpW,cmpH,boxes);
+                std::vector<D3D12_RECT> backRects,inkRects;
+                // Nur im Bild zeichnen - was über den Bildrand hinausgeht, wird abgeschnitten.
+                const LONG clipL=std::clamp<LONG>(LONG(cmpL),0,cmpBufW),clipT=std::clamp<LONG>(LONG(cmpT),0,cmpBufH);
+                const LONG clipR=std::clamp<LONG>(LONG(cmpL+cmpW),0,cmpBufW),clipB=std::clamp<LONG>(LONG(cmpT+cmpH),0,cmpBufH);
+                auto clip=[&](LONG l,LONG t,LONG r,LONG b,std::vector<D3D12_RECT>& to){
+                    const D3D12_RECT c{std::clamp<LONG>(l,clipL,clipR),std::clamp<LONG>(t,clipT,clipB),std::clamp<LONG>(r,clipL,clipR),std::clamp<LONG>(b,clipT,clipB)};
+                    if(c.right>c.left&&c.bottom>c.top)to.push_back(c);
+                };
+                for(int k=0;k<2;++k){
+                    const auto& bx=boxes[k];
+                    const LONG px=LONG(bx.px),x0=LONG(std::lround(bx.left)),y0=LONG(std::lround(bx.top));
+                    clip(x0,y0,x0+LONG(std::lround(bx.width)),y0+LONG(std::lround(bx.height)),backRects);
+                    const int text=(labelStyle-1)*2+k,len=cityTextLength(text);
+                    for(int g=0;g<len;++g)for(int r=0;r<7;++r){
+                        int c=0;
+                        while(c<5){
+                            if(!cityGlyphBit(kCityText[text][g],r,c)){++c;continue;}
+                            const int c0=c;while(c<5&&cityGlyphBit(kCityText[text][g],r,c))++c;
+                            const LONG gx=x0+3*px+LONG(g*6)*px,gy=y0+2*px+LONG(r)*px;
+                            clip(gx+LONG(c0)*px,gy,gx+LONG(c)*px,gy+px,inkRects);
+                        }
+                    }
+                }
+                if(!backRects.empty())list->ClearRenderTargetView(rtv,back,UINT(backRects.size()),backRects.data());
+                if(!inkRects.empty())list->ClearRenderTargetView(rtv,ink,UINT(inkRects.size()),inkRects.data());
+            }
+            if(compareKind==2)captureCompare[7]=float(labelStyle);
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
         }
     }
@@ -1070,6 +1222,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         const uint32_t preferredHeight=graph.usesPreviewDisplayResolution()?graph.workHeight():graph.sourceHeight();
         PresentCapture::Frame captureFrame{source,graph.outputFormat(),graph.workWidth(),graph.workHeight(),hdrMode,graph.outputDitherStep(),generated,preferredWidth,preferredHeight,graph.highQualityPresentation()};
         captureFrame.pacingOffset100ns=displaySlotOffset100ns.value_or(0);
+        if(captureCompareRef&&!generated){captureFrame.compareReference=captureCompareRef;for(int ci=0;ci<8;++ci)captureFrame.compare[ci]=captureCompare[ci];}
         if(capture_)captureRecorded=capture_->record(list,captureFrame);
         if(contentTap){
             // A new blit replaces any prepared frame that did not flip.

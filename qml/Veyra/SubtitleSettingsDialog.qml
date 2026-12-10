@@ -195,6 +195,7 @@ DialogLayer {
                 objectName: "subtitle-size"
                 implicitWidth: 170
                 from: 16; to: 56; value: subtitleDialog.pref("subtitleSize", 22)
+                detent: 22   // Veyra City: Strich am Standardwert
                 onMoved: veyra.setPreference("subtitleSize", Math.round(value))
             }
         }
@@ -232,6 +233,7 @@ DialogLayer {
                 objectName: "subtitle-margin"
                 implicitWidth: 170
                 from: 0; to: 240; value: subtitleDialog.pref("subtitleMargin", 0)
+                detent: 0   // Veyra City: Strich am Standardwert
                 onMoved: veyra.setPreference("subtitleMargin", Math.round(value))
             }
         }
@@ -250,6 +252,7 @@ DialogLayer {
             VSlider {
                 implicitWidth: 170
                 from: 1; to: 8; value: subtitleDialog.pref("subtitleLines", 2)
+                detent: 2   // Veyra City: Strich am Standardwert
                 onMoved: veyra.setPreference("subtitleLines", Math.round(value))
             }
         }

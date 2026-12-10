@@ -176,6 +176,7 @@ QVariantList QmlPlayerBridge::stageTimings() const {
     struct Row { const char* label; Stage stage; const char* color; };
     const Row rows[] = {
         {"输入", Stage::Color, "#A8A8B8"},
+        {"Bildeffekte", Stage::CityFx, "#E2559C"},   // Veyra City
         {"视频降噪", Stage::VideoDenoise, "#62CDB7"},
         {"抗锯齿", Stage::AaNode0, "#7FD4FF"},
         {"抗锯齿 2", Stage::AaNode1, "#A9E2FF"},
@@ -236,7 +237,7 @@ QVariantList QmlPlayerBridge::stageTimings() const {
     };
     for (const auto& r : rows) {
         const bool optional = r.stage == Stage::AaNode0 || r.stage == Stage::AaNode1 ||
-            (r.stage >= Stage::BeautyNode0 && r.stage <= Stage::BeautyDetect);
+            (r.stage >= Stage::BeautyNode0 && r.stage <= Stage::BeautyDetect) || r.stage == Stage::CityFx;
         if (optional && s.metrics.flow.gpuTiming[size_t(r.stage)].samples == 0) continue;
         if (r.stage == Stage::Nr && (nrRows.size() >= 2 || measuredStack)) {
             for (const auto& layer : nrRows) {
@@ -792,6 +793,7 @@ void QmlPlayerBridge::updateRunStatus() {
         if (!s.running) {
             trackers.erase(this);
             if (!i.frameTimes.empty()) i.frameTimes.clear();
+            i.xessPaceSamples.clear();
         } else if (!active || s.applying) {
             if (auto it = trackers.find(this); it != trackers.end()) it->second.valid = false;
         } else {
@@ -820,6 +822,16 @@ void QmlPlayerBridge::updateRunStatus() {
                 }
             } else {
                 tracker.lastProgressWall = wallNow;
+            }
+            // Veyra City: keep the XeSS present pace of the last 10 s for the
+            // Anzeige / 1% low estimate (Playback.cpp). Anything else clears it.
+            if (xess) {
+                if (tickIntervalMs > 0.0 && std::isfinite(tickIntervalMs))
+                    i.xessPaceSamples.emplace_back(wallNow, std::clamp(tickIntervalMs, 0.5, 5000.0));
+                while (!i.xessPaceSamples.empty() && wallNow - i.xessPaceSamples.front().first > std::chrono::seconds(10))
+                    i.xessPaceSamples.pop_front();
+            } else if (!i.xessPaceSamples.empty()) {
+                i.xessPaceSamples.clear();
             }
             tracker.sessionId = s.sessionId;
             tracker.revision = s.applied.revision;

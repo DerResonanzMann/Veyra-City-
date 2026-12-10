@@ -217,7 +217,7 @@ Window {
                 radius: Theme.rWindow
                 color: Theme.card
                 border.color: Theme.stroke2
-                border.width: 1
+                border.width: Theme.boxBorder
                 visible: panel.folded
                 ControllerPanelButton {
                     anchors.top: parent.top
@@ -244,7 +244,7 @@ Window {
                 radius: Theme.rWindow
                 color: Theme.card
                 border.color: Theme.stroke2
-                border.width: 1
+                border.width: Theme.boxBorder
 
                 ColumnLayout {
                     anchors.fill: parent

@@ -15,6 +15,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Effects
 import "ExportLayout.js" as ExportLayout
 import "Keyboard.js" as K
 
@@ -31,7 +32,8 @@ Window {
     // window opaque as well, including while its first frame is being produced.
     color: typeof vySoftwareUi !== "undefined" && vySoftwareUi ? (cinema ? Theme.videoBlack : Theme.bgOuter) : "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
-    title: "Veyra " + veyra.version
+    // Veyra City: Gedankenstrich statt " - ", weil Windows den Teil vor " - " in der Taskleisten-Vorschau abschneidet.
+    title: "Veyra City (" + veyra.version + ") \u2013 Custom Build For GTA VI"
 
     // Page ids match the prototype's PAGES keys so a design screenshot and an
     // app screenshot can be compared under the same name.
@@ -77,9 +79,18 @@ Window {
         veyra.logUi("ui-window", "maximized=" + (visibility === Window.Maximized))
     }
     Binding { target: Theme; property: "reduced"; value: veyra.reducedMotion || root.test.reducedMotion === true }
-    Binding { target: Theme; property: "accentName"; value: veyra.preferences.accent || "orange" }
-    Binding { target: Theme; property: "paletteName"; value: veyra.preferences.palette || "classic" }
+    Binding { target: Theme; property: "accentName"; value: veyra.preferences.accent || "ocean" }
+    Binding { target: Theme; property: "paletteName"; value: veyra.preferences.palette || "dusk" }
     Binding { target: Theme; property: "backdropLevel"; value: veyra.preferences.backdrop !== undefined ? veyra.preferences.backdrop : 1 }
+    // Veyra City: background picture, box fill / border colour and see-through boxes.
+    Binding { target: Theme; property: "cityBackground"; value: veyra.preferences.cityBackground !== false }
+    Binding { target: Theme; property: "cityDim"; value: (veyra.preferences.cityDim !== undefined ? veyra.preferences.cityDim : 65) / 100 }
+    Binding { target: Theme; property: "boxAlpha"; value: 1 - (veyra.preferences.boxTransparency !== undefined ? veyra.preferences.boxTransparency : 15) / 100 }
+    Binding { target: Theme; property: "boxColorName"; value: veyra.preferences.boxColor || "orange" }
+    Binding { target: Theme; property: "panelAlpha"; value: 1 - (veyra.preferences.panelTransparency !== undefined ? veyra.preferences.panelTransparency : 50) / 100 }
+    Binding { target: Theme; property: "panelColorName"; value: veyra.preferences.panelColor || "default" }
+    Binding { target: Theme; property: "boxBorder"; value: veyra.preferences.borderWidth !== undefined ? veyra.preferences.borderWidth : 1 }
+    Binding { target: Theme; property: "borderColorName"; value: veyra.preferences.borderColor || "ocean" }
 
     // Cinema geometry: the main window ends at the picture. The independent pill
     // can extend below it without leaving an opaque strip in this window.
@@ -217,6 +228,47 @@ Window {
         anchors.fill: parent
         visible: !root.cinema
         strokeColor: root.cinema ? "transparent" : Theme.stroke
+    }
+    // Veyra City: the GTA VI picture behind the whole interface (not in cinema mode),
+    // darkened so text stays readable. A sibling MultiEffect (not layer.effect, see
+    // HomePage.qml: DPI changes) cuts it to the window's rounded corners.
+    readonly property bool cityShown: !root.cinema && Theme.cityBackground
+    readonly property bool cityMasked: !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
+    Item {
+        id: cityBackdrop
+        anchors.fill: parent
+        anchors.margins: 1
+        visible: root.cityShown && !root.cityMasked
+        Image {
+            anchors.fill: parent
+            source: "city-background.jpg"
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            smooth: true
+            mipmap: true
+            sourceSize.width: 2560
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.light ? "#FFFFFF" : "#000000"
+            opacity: Theme.cityDim
+        }
+    }
+    MultiEffect {
+        anchors.fill: cityBackdrop
+        source: cityBackdrop
+        visible: root.cityShown && root.cityMasked
+        maskEnabled: true
+        maskSource: cityMask
+        maskThresholdMin: 0.5
+        maskSpreadAtMin: 1.0
+    }
+    Item {
+        id: cityMask
+        anchors.fill: cityBackdrop
+        visible: false
+        layer.enabled: true
+        Rectangle { anchors.fill: parent; radius: Theme.rWindow; color: "#000000" }
     }
 
     // Below the fullscreen quick-adjust panels. In normal windows the same
@@ -1413,6 +1465,20 @@ Window {
             else root.toggleFullscreen()
         }
     }
+    // Veyra City: Esc switches between the professional mode (list or node view) and
+    // the settings, windowed only. Editing on the picture (drawing a protection area,
+    // moving a mask, cropping, a node selection) keeps its own Esc first.
+    Shortcut {
+        sequence: "Esc"
+        enabled: !root.fullscreen && dialogs.dialog === "" && !root.capturingShortcut && !root.keyInText
+                 && !maskInput.moving && !screenCrop.editing && !dialogs.captureGuideOpen
+                 && (root.page === "set"
+                     || ((root.page === "pro" || root.page === "node")
+                         && !(veyra.protectionDrawShape && veyra.protectionDrawShape.length > 0)
+                         && !(root.page === "node" && root.nodePage
+                              && (root.nodePage.wireFrom >= 0 || root.nodePage.marked.length > 0))))
+        onActivated: root.goPage(root.page === "set" ? (veyra.nodeMode === 1 ? "node" : "pro") : "set")
+    }
     // Home: the fullscreen quick-adjust panel, from 极简 or 专业 (list or node view).
     Shortcut {
         sequence: "Home"
@@ -1790,8 +1856,11 @@ Window {
     // 设置 → 启动窗口大小: a fixed size or the last one, clamped to the screen
     // and centred. A --size test switch resizes after this, so tests keep theirs.
     function applyStartupSize() {
-        const choice = veyra.preferences.windowSize || "1600x1000"
-        const text = choice === "last" ? (veyra.preferences.lastWindow || "1600x1000") : choice
+        const choice = veyra.preferences.windowSize || "maximized"
+        // Veyra City: "maximized" opens maximized; the window keeps 1600 x 1000 to restore to.
+        if (choice === "maximized") Qt.callLater(() => { if (!root.fullscreen) root.visibility = Window.Maximized })
+        const text = choice === "last" ? (veyra.preferences.lastWindow || "1600x1000")
+                   : choice === "maximized" ? "1600x1000" : choice
         const wh = text.split("x").map(Number)
         if (wh.length !== 2 || !(wh[0] > 0) || !(wh[1] > 0)) return
         // Centred on the monitor the pointer is on when Veyra starts (the one it was
@@ -1916,8 +1985,8 @@ Window {
         }
         if (root.test.menu !== undefined) testMenuTimer.start()
         if (root.test.fullBar !== undefined) testFullTimer.start()
-        const activePalette = (veyra.preferences.palette === "light" || veyra.preferences.palette === "dusk")
-                              ? veyra.preferences.palette : "classic"
+        const activePalette = (veyra.preferences.palette === "light" || veyra.preferences.palette === "classic")
+                              ? veyra.preferences.palette : "dusk"
         if (veyra.preferences.introAnimation !== false
                 && !veyra.reducedMotion && root.page === "home" && Object.keys(root.test).length === 0) {
             root.introPalette = activePalette

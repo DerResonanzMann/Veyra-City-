@@ -23,6 +23,22 @@ bool nameOk(const std::wstring& name){
     if(name.front()==L' '||name.back()==L' ')return false;
     return std::none_of(name.begin(),name.end(),[](wchar_t c){return c<32;});
 }
+// Veyra City v4: Linse & Lichter / Experimentell - erst die Anzahl, dann die Werte. Ältere Programme
+// schreiben weniger Werte (der Rest bleibt Standard), neuere mehr (die überzähligen werden übersprungen).
+void writeLens(std::ostream& out,const ColorSettings& c){
+    out<<' '<<kColorLensCount;
+    for(float v:c.lens)out<<' '<<v;
+}
+bool readLens(std::istream& in,ColorSettings& c){
+    int count=0;
+    if(!(in>>count)||count<0||count>256)return false;
+    for(int i=0;i<count;++i){
+        float v=0;
+        if(!(in>>v))return false;
+        if(i<kColorLensCount)c.lens[std::size_t(i)]=v;
+    }
+    return true;
+}
 }
 ColorLookStore::ColorLookStore(std::filesystem::path dataDirectory):path_(std::move(dataDirectory)/"color-looks.v1"){}
 bool ColorLookStore::load(){
@@ -36,7 +52,7 @@ bool ColorLookStore::load(){
     std::istringstream stream(data);
     stream.imbue(std::locale::classic());
     std::string magic;int version=0;
-    if(!(stream>>magic>>version)||magic!="VEYRA_COLOR_LOOKS"||version<1||version>2){corrupt_=true;error_=L"色彩预设文件损坏或版本不支持；原文件已保留";return false;}
+    if(!(stream>>magic>>version)||magic!="VEYRA_COLOR_LOOKS"||version<1||version>4){corrupt_=true;error_=L"色彩预设文件损坏或版本不支持；原文件已保留";return false;}
     std::vector<ColorLook> loaded;
     for(;;){
         std::string name;
@@ -45,6 +61,10 @@ bool ColorLookStore::load(){
         std::string lut;
         // Version 1 predates the per-section bypass mask (schema 18).
         if(!readColorSettings(stream,look.color,lut,version>=2?19:18)){corrupt_=true;error_=L"色彩预设文件损坏；原文件已保留";return false;}
+        // Veyra City v3: Schärfe, Bloom und Bloom-Schwelle hinter jedem Look.
+        if(version>=3&&(!(stream>>look.color.sharpen>>look.color.bloom>>look.color.bloomThreshold)||!look.color.validate().empty())){corrupt_=true;error_=L"色彩预设文件损坏；原文件已保留";return false;}
+        // Veyra City v4: Linse & Lichter / Experimentell als Anzahl + Werte.
+        if(version>=4&&(!readLens(stream,look.color)||!look.color.validate().empty())){corrupt_=true;error_=L"色彩预设文件损坏；原文件已保留";return false;}
         if(!lut.empty()&&!look.color.setLutName(wide(lut))){corrupt_=true;error_=L"色彩预设里的 LUT 名字非法；原文件已保留";return false;}
         if(!nameOk(look.name)){corrupt_=true;error_=L"色彩预设名字非法；原文件已保留";return false;}
         loaded.push_back(std::move(look));
@@ -61,10 +81,16 @@ bool ColorLookStore::save(){
     if(ec){error_=L"无法创建预设目录";return false;}
     std::ostringstream out;
     out.imbue(std::locale::classic());out<<std::setprecision(std::numeric_limits<float>::max_digits10);
-    out<<"VEYRA_COLOR_LOOKS 2\n";
+    // Veyra City: v3 (mit Schärfe/Bloom) nur, wenn ein Look sie nutzt - sonst bleibt die Datei v2.
+    // v4 (mit Linse & Lichter) nur, wenn ein Look sie nutzt.
+    const bool lens=std::any_of(entries_.begin(),entries_.end(),[](const auto& l){return !l.color.hasDefaultLens();});
+    const bool fx=lens||std::any_of(entries_.begin(),entries_.end(),[](const auto& l){return !l.color.hasDefaultFx();});
+    out<<(lens?"VEYRA_COLOR_LOOKS 4\n":fx?"VEYRA_COLOR_LOOKS 3\n":"VEYRA_COLOR_LOOKS 2\n");
     for(const auto& look:entries_){
         out<<std::quoted(utf8(look.name))<<' ';
         writeColorSettings(out,look.color,utf8(look.color.lutNameString()));
+        if(fx)out<<' '<<look.color.sharpen<<' '<<look.color.bloom<<' '<<look.color.bloomThreshold;
+        if(lens)writeLens(out,look.color);
         out<<'\n';
     }
     const auto data=out.str();
@@ -108,8 +134,12 @@ bool ColorLookStore::exportFile(size_t index,const std::filesystem::path& target
     const auto& look=entries_[index];
     std::ostringstream out;
     out.imbue(std::locale::classic());out<<std::setprecision(std::numeric_limits<float>::max_digits10);
-    out<<"VEYRA_COLOR_LOOK 2\n"<<std::quoted(utf8(look.name))<<' ';
+    const bool lens=!look.color.hasDefaultLens();
+    const bool fx=lens||!look.color.hasDefaultFx();
+    out<<(lens?"VEYRA_COLOR_LOOK 4\n":fx?"VEYRA_COLOR_LOOK 3\n":"VEYRA_COLOR_LOOK 2\n")<<std::quoted(utf8(look.name))<<' ';
     writeColorSettings(out,look.color,utf8(look.color.lutNameString()));
+    if(fx)out<<' '<<look.color.sharpen<<' '<<look.color.bloom<<' '<<look.color.bloomThreshold;
+    if(lens)writeLens(out,look.color);
     out<<'\n';
     const auto data=out.str();
     HANDLE file=CreateFileW(target.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
@@ -127,10 +157,12 @@ bool ColorLookStore::importFile(const std::filesystem::path& source,std::wstring
     std::istringstream stream(data);
     stream.imbue(std::locale::classic());
     std::string magic,name;int version=0;
-    if(!(stream>>magic>>version)||magic!="VEYRA_COLOR_LOOK"||version<1||version>2){error_=L"不是有效的 .vpcolor 文件";return false;}
+    if(!(stream>>magic>>version)||magic!="VEYRA_COLOR_LOOK"||version<1||version>4){error_=L"不是有效的 .vpcolor 文件";return false;}
     if(!(stream>>std::quoted(name))){error_=L"导入文件缺少预设名";return false;}
     ColorSettings colour;std::string lut;
     if(!readColorSettings(stream,colour,lut,version>=2?19:18)){error_=L"导入文件的参数块损坏";return false;}
+    if(version>=3&&(!(stream>>colour.sharpen>>colour.bloom>>colour.bloomThreshold)||!colour.validate().empty())){error_=L"导入文件的参数块损坏";return false;}
+    if(version>=4&&(!readLens(stream,colour)||!colour.validate().empty())){error_=L"导入文件的参数块损坏";return false;}
     if(!lut.empty()&&!colour.setLutName(wide(lut))){error_=L"导入文件里的 LUT 名字非法";return false;}
     stream>>std::ws;
     if(!stream.eof()){error_=L"导入文件尾部有残余内容";return false;}

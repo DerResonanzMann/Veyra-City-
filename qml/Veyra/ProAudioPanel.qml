@@ -16,6 +16,7 @@ ColumnLayout {
             VSlider {
                 implicitWidth: 150
                 from: 0; to: veyra.maximumVolume; value: veyra.volume; inputScale: 100
+                detent: 1   // Veyra City: Strich am Standardwert
                 defaultValue: 1
                 onMoved: value => veyra.volume = value
             }
@@ -55,6 +56,7 @@ ColumnLayout {
                 implicitWidth: 150
                 center: true
                 from: -250; to: 250; value: veyra.audioOffsetMs; enabledControl: veyra.audioSyncMode === 1
+                detent: 0   // Veyra City: Strich am Standardwert
                 onMoved: value => veyra.audioOffsetMs = Math.round(value)
             }
         }
@@ -85,7 +87,7 @@ ColumnLayout {
             implicitHeight: 44
             radius: 12
             color: Theme.card2
-            border.width: 1
+            border.width: Theme.boxBorder
             border.color: veyra.selectedAudioTrack === modelData.index ? Theme.accent : Theme.stroke
             RowLayout {
                 anchors.fill: parent

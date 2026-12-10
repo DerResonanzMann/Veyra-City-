@@ -44,6 +44,7 @@ struct RecordingSettings {
     bool microphone=false;       // record a microphone
     std::wstring microphoneId;   // its endpoint; empty: the default recording device
     bool microphoneTrack=false;  // on a track of its own instead of mixed into the sound
+    uint32_t outputHeight=0;     // Veyra City: picture height of the file (1080/1440/2160), 0: as presented
     uint32_t splitSeconds=0;     // 0: no time limit, otherwise split at a keyframe
     uint64_t splitBytes=0;       // 0: no size limit; a file can exceed the target by a GOP
     // NVENC tuning (from PushFPS): 0 off, 1 two-pass at quarter resolution, 2 two-pass at full

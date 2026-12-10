@@ -8,7 +8,7 @@
 cbuffer Params : register(b0) {
     uint width; uint height; uint lowWidth; uint lowHeight;
     float block; float workingToScene; float textureAmount; float clarityAmount;
-    float dehazeAmount; float ringRadius; float pad0; float pad1;
+    float dehazeAmount; float ringRadius; float sharpenAmount; float bloomAmount;
 };
 Texture2D<float4> source : register(t0);
 Texture2D<float4> low : register(t1);
@@ -49,8 +49,21 @@ void main(uint3 id : SV_DispatchThreadID) {
             ring += logLuma(source[clamp(int2(id.xy) + taps[k], int2(0, 0), hi)].rgb * workingToScene);
         delta += textureAmount * 0.9 * (lum - ring / 8.0);
     }
+    if (sharpenAmount > 0.0) {
+        // Veyra City: edge sharpening against the four direct neighbours (1 px). At the
+        // standard amount (1) held to half a stop so edges crisp without halos; stronger
+        // settings may go further (up to 1.5 stops at 10).
+        const int2 hi = int2(width - 1, height - 1);
+        const int2 p = int2(id.xy);
+        const float around = 0.25 * (logLuma(source[clamp(p + int2(-1, 0), int2(0, 0), hi)].rgb * workingToScene)
+                                   + logLuma(source[clamp(p + int2(1, 0), int2(0, 0), hi)].rgb * workingToScene)
+                                   + logLuma(source[clamp(p + int2(0, -1), int2(0, 0), hi)].rgb * workingToScene)
+                                   + logLuma(source[clamp(p + int2(0, 1), int2(0, 0), hi)].rgb * workingToScene));
+        const float limit = min(0.5 * sqrt(sharpenAmount), 1.5);
+        delta += clamp(sharpenAmount * 1.6 * (lum - around), -limit, limit);
+    }
     float4 base = 0.0;
-    [branch] if (clarityAmount != 0.0 || dehazeAmount > 0.0)
+    [branch] if (clarityAmount != 0.0 || dehazeAmount > 0.0 || bloomAmount > 0.0)
         base = lowAt(id.xy);
     if (clarityAmount != 0.0) {
         // Midtones carry clarity; deep shadows and highlights are left alone.
@@ -76,6 +89,24 @@ void main(uint3 id : SV_DispatchThreadID) {
         // lifts to roughly a quarter of the display range.
         const float t = 1.0 + 0.3 * dehazeAmount;
         c = c * t + 0.2 * (1.0 - t);
+    }
+    if (bloomAmount > 0.0) {
+        // Veyra City: bloom - the light above the threshold, spread over two rings of the
+        // blurred block image (about 3 and 9 blocks away), added back softly. The glow
+        // takes on a little of the pixel's own colour so neon stays neon.
+        const float r1 = 3.0 * block, r2 = 9.0 * block;
+        const int2 hi = int2(width - 1, height - 1);
+        float ring1 = 0.0, ring2 = 0.0;
+        [unroll] for (int k = 0; k < 8; ++k) {
+            const float a = 0.785398 * k;
+            const float2 d = float2(cos(a), sin(a));
+            ring1 += lowAt(uint2(clamp(int2(float2(id.xy) + d * r1), int2(0, 0), hi))).z;
+            ring2 += lowAt(uint2(clamp(int2(float2(id.xy) + d * r2), int2(0, 0), hi))).z;
+        }
+        const float glow = 0.4 * base.z + 0.35 * ring1 / 8.0 + 0.25 * ring2 / 8.0;
+        const float y = max(dot(max(c, 0.0), float3(0.2126, 0.7152, 0.0722)), 1e-4);
+        const float3 tint = lerp(float3(1.0, 0.96, 0.9), saturate(max(c, 0.0) / y * 0.5), 0.35);
+        c += bloomAmount * 1.5 * glow * tint;
     }
     target[id.xy] = float4(max(c, 0.0) / workingToScene, original.a);
 }

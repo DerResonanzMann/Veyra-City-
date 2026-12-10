@@ -1,0 +1,777 @@
+﻿# Veyra City – Änderungsliste
+# Wird von "01 - BAUEN" nach der Installation angezeigt (nur Einträge, die noch nicht installiert waren).
+# Format:  [Nummer] Datum | Titel   und darunter Zeilen mit "- ..."
+
+[1] 06.12. | Veyra City Design
+- GTA-VI-Hintergrund, eigene Farben, Transparenz und Ränder für Flächen und Text-Kästen
+- 5 neue Akzentfarben aus dem GTA-Bild, Name "Veyra City"
+
+[2] 06.12. | Leiste oben (Island)
+- Größe und Position einstellbar, größere Icons bei Auswahl und Hover
+
+[3] 06.12. | Kopfzeile im Pro-Modus
+- Screenshot, Aufnahme, Sofortwiederholung und virtuelle Kamera als Symbole in der Mitte
+
+[4] 06.12. | Esc wechselt Pro-Modus ↔ Einstellungen
+
+[5] 06.12. | Deine Einstellungen sind der Standard
+- Neues Profil oder Zurücksetzen landet auf deinen Werten
+
+[6] 06.12. | Frame-Generation unter Bildqualität
+- Reiter "Zwischenbilder" entfernt, Frame-Generation ganz oben, Schutz direkt in der Karte
+
+[7] 06.12. | Nur noch ein Taskleisten-Symbol
+- Einmal neu anheften: Veyra starten, Rechtsklick auf das Symbol, An Taskleiste anheften
+
+[8] 06.12. | Neues Build-Fenster
+- Aufgeräumte Schritte mit Fortschrittsbalken, Fehler übersichtlich
+
+[9] 06.12. | Bedienelemente besser sichtbar
+- Umschalter mit Akzent-Rahmen, Auswahlfelder mit Pfeil-Knopf
+- Aufklappbare Gruppen mit Rand, Zahlen zum Eintippen im Eingabefeld
+
+[10] 06.12. | Build zeigt, was neu ist
+- Nach der Installation: diese Liste und alle ersetzten Dateien
+
+[11] 06.12. | "Build for GTA VI"
+- Steht jetzt auf der Startseite unter dem Logo, unter "Über" und im Build-Fenster
+- Build-Fenster: mehr Abstand vor INSTALLIERT, schließt nach 60 s oder mit der Leertaste
+
+[12] 06.12. | Feinschliff Startseite & Build-Fenster
+- Startseite: Untertitel wie unter "Über" (Custom Build · Build for GTA VI · basiert auf Veyra)
+- Build-Fenster: großer Haken bzw. Kreuz hinter den Bannern, Trennlinie vor dem Installieren
+
+[13] 06.12. | Neuer Untertitel
+- "Custom Build - basiert auf Veyra 2.2.4 - Build for GTA VI" auf Startseite, unter "Über" und im Build-Fenster
+- Startseite: wieder größer und in der Akzentfarbe
+
+[14] 06.12. | Installationsverlauf & Sicherungen
+- Logs-Ordner: "Installationsverlauf.txt" mit allen Installationen (neueste oben)
+- Vor jedem Ersetzen werden die alten Dateien unter "Sicherungen" abgelegt (die letzten 5)
+
+[15] 06.12. | Veyra-City-Signatur in den Einstellungen
+- Logo, Name und Untertitel unten rechts in jedem Reiter (außer "Über")
+
+[16] 06.12. | Eigenes Veyra-City-Icon
+- Gamepad auf GTA-Sonnenuntergang (Lila -> Pink -> Orange) statt Schwarz
+- GTA-VI-Logo unten rechts im Icon (ab 32 px)
+- Taskleiste: einmal neu anheften, damit das angeheftete Symbol das neue Icon zeigt
+
+[17] 06.12. | GTA-VI-Logo im Icon
+- Das Icon zeigt jetzt mittig das GTA-VI-Logo auf dem Sonnenuntergang
+- Sicherungen bleiben: vor jedem Ersetzen wird der alte Stand im Ordner "Sicherungen" abgelegt (die letzten 5)
+
+[18] 06.12. | Dein eigenes Icon
+- Neues Veyra-City-Icon (Lucia & Jason mit GTA-VI-Logo) in allen Größen für Taskleiste und Fenster
+
+[19] 06.12. | Icon auch für den Starter
+- Veyra.exe (Starter) wird jetzt mitgebaut und bekommt ebenfalls dein Icon
+
+[20] 06.12. | Icon aktualisiert
+- Neue Version deines Veyra-City-Icons (größeres GTA-VI-Logo) für Programm und Starter
+
+[21] 06.12. | Aufklappbare Gruppen wie die anderen Bedienelemente
+- Dunkle Fläche und deutlicher Rand wie Umschalter und Auswahlfelder, Akzent-Rand beim Hover
+
+[22] 06.12. | Standard-Einstellungen aktualisiert
+- Deine aktuellen Einstellungen sind wieder der Standard (u. a. AMD-Stabilisierung aus, Pfeiltasten-Schritt 0,01)
+
+[23] 06.12. | Bildqualität neu geordnet
+- Bereich "KI-Tools": Frame-Generation, KI-Super-Resolution, KI-Bildverbesserung, RTX Video HDR, Schönheit
+- Bereich "Bildaufbereitung": Video-Entrauschung und Kantenglättung (klassische Filter)
+- Bereich "Farbe": der bisherige Reiter Farbe ist jetzt unten in Bildqualität
+
+[24] 06.12. | Fenstertitel
+- Taskleiste und Alt+Tab zeigen jetzt "Veyra City (2.2.4) - Custom Build For GTA VI"
+
+[25] 06.12. | Farbe-Karte & neuer Reiter GTA VI
+- Position der Farbkorrektur und Farb-Presets sitzen jetzt direkt in der Farbe-Karte
+- Neuer Reiter "GTA VI" mit den geplanten Bereichen (Vice-City-Looks, HUD-Schutz, Fahr-Look, Kino & Foto) - noch als Vorschau
+
+[26] 06.12. | GTA-HUD-Schutz
+- Reiter GTA VI: HUD-Schutz mit einem Schalter - Bereiche für Status, Kompass, Geld und Minimap werden automatisch gesetzt
+- Einzeln schaltbar, dazu Untertitel-Schutz, Schutzart (Nur Frame-Gen / Alle Effekte) und "Bereiche anzeigen"
+- Im Bild steht oben links in jedem Rahmen die Nummer und "HUD-Schutz Bereich N"
+
+[27] 06.12. | HUD-Schutz mit eigenen Bereichen
+- Neu geordnet: Einschalten, Bereiche anzeigen, Schutzart, Untertitel
+- Bis zu 4 eigene Bereiche: Name, Form (Rechteck, Abgerundet, Kreis, Oval, Dreieck), Größe, Position, Farbe
+- Im Bild in der eigenen Farbe und Form, mit Nummer und Name; Verschieben auch mit der Maus
+
+[28] 06.12. | HUD-Schutz: Regler verfeinert
+- Breite und Höhe (bzw. Durchmesser beim Kreis) wachsen vom Mittelpunkt aus
+- Position mit Überschrift, alle Regler mit Zurücksetzen, Einrasten in der Mitte (Punkt auf dem Regler)
+- Größe 0-200 % mit Einrasten bei 100 %; beim ersten Mal nur ein Bereich in der Bildmitte
+
+[29] 06.12. | HUD-Schutz: Feinschliff
+- Standard je Bereich: Größe 100 %, Breite/Höhe 25 %, Position Mitte; "GTA-Standard" entfernt
+- Farben wie die Akzentfarben; Kreis mit Breite/Höhe (Oval entfällt); Rundung unter der Höhe
+- Einrast-Markierung als Strich, auch sichtbar wenn der Regler genau in der Mitte steht
+
+[30] 06.12. | HUD-Schutz ohne Hänger beim Ziehen
+- Beim Ziehen der Regler wird der Bereich nur im Bild vorgezeigt; übernommen wird erst beim Loslassen
+
+[31] 06.12. | HUD-Schutz & Eingabefelder
+- HUD-Schutz: Schalter "Gleichmäßig" - aus = Breite/Höhe wachsen von der Ecke unten links; Info-Fenster mit Farbnamen
+- Klick neben ein Eingabefeld beendet die Eingabe - Tastenkürzel wie V (Vergleich) gehen sofort wieder
+
+[32] 06.12. | Standardwert-Strich auf allen Reglern
+- Jeder Regler mit Zurücksetzen-Knopf zeigt seinen Standardwert als Strich und rastet dort kurz ein - überall in Veyra
+
+[33] 06.12. | Farbe neu geordnet & Farbauswahl deutlicher
+- Farbe: Effekte (jetzt mit LUT), Farbe, Licht, Farbkorrektur, Kalibrieren, Mischer, Kurven
+- HUD-Schutz: Formen Rechteck, Kreis, Dreieck - "Abgerundet" als Schalter beim Rechteck
+- Gewählte Farbe mit Ring und Haken - im HUD-Schutz und in den Einstellungen
+
+[34] 06.12. | Standardwert-Strich auch bei Audio & Untertiteln
+- Lautstärke (100 %) und Audioversatz (0 ms) überall, dazu Untertitel-Größe, -Abstand und -Zeilen
+
+[35] 06.12. | Feineinstellung & Komfort
+- Shift beim Ziehen eines Reglers = zehnmal feiner, überall in Veyra
+- Zahlenfelder behalten Kommawerte (15,6 bleibt 15,6)
+- LUT mit eigenem An/Aus-Schalter; Frame-Generation, Effekte, Farbe, Licht und Farbkorrektur starten aufgeklappt
+- HUD-Schutz: die Rundung ändert sich im Bild live beim Ziehen
+
+[36] 06.12. | HUD-Schutz: echte Schutzarten & Sperre
+- Schutzart wirkt jetzt auf den ganzen Bereich: "Alle Effekte" = Originalbild, "Nur Frame-Gen" = keine Zwischenbilder
+- Die bisherige Kachel-Erkennung gibt es weiter als "HUD-Erkennung"
+- Schloss pro Bereich: gesperrte Bereiche lassen sich im Bild nicht mehr verschieben
+- Bereiche im Bild deutlicher gefüllt; Breite, Höhe und Position mit 2 Nachkommastellen
+
+[37] 06.12. | HUD-Schutz: letzter Schritt zurückgenommen
+- Schutzarten wieder "Nur Frame-Gen" / "Alle Effekte" wie vorher, ohne Schloss, Füllung und Kommastellen wie vor [36]
+
+[38] 06.12. | HUD-Schutz: Schloss, Füllung, Kommastellen wieder da
+- Schloss pro Bereich, deutlichere Füllung im Bild, Breite/Höhe/Position mit 2 Nachkommastellen
+
+[39] 06.12. | Vice-City-Looks
+- GTA VI: vier Looks per Klick - Vice City Sunset, Neon Night, Cinematic, Realistisch
+- Stärke-Regler 0-100 %; nochmal auf den aktiven Look klicken schaltet ihn aus
+- HUD-Schutz: "Bereiche anzeigen" stellt den richtigen Modus selbst ein
+
+[40] 06.12. | Looks: feste Detailwerte & Live-Stärke
+- Jeder Look: Textur 70, Klarheit 30-45, Dunst 15, LUT-Stärke 25-50
+- Der Stärke-Regler zeigt die Änderung live im Bild
+
+[41] 06.12. | Schärfe & Bloom
+- GTA VI → Vice-City-Looks: neuer Bereich "Licht & Schärfe"
+- Schärfe: Kanten knackiger, ohne helle Ränder
+- Bloom: helle Lichter (Neon, Sonne, Scheinwerfer) leuchten weich, Farbe der Lichter bleibt
+- Bloom-Schwelle: ab welcher Helligkeit es leuchtet
+- Wirkt mit jedem Look und bleibt beim Look-Wechsel erhalten
+
+[42] 06.12. | Zahlenfelder, Licht & Schärfe, eigene Looks
+- Alle Zahlenfelder in Veyra: 2 Nachkommastellen, zeigen den Wert schon beim Ziehen, beim Reinklicken wird nicht gerundet
+- Farbe-Regler lassen jetzt Kommawerte zu (z. B. 15,37)
+- Licht & Schärfe repariert: Zahl ändert sich live, eingetippte Werte wirken sofort
+- Neue Skala für Look-Stärke, Schärfe und Bloom: 0 = aus, 1 = Standard, bis 10 (Bloom-Schwelle 0-1)
+- Die 4 Vice-City-Looks bringen jetzt eigene Schärfe- und Bloom-Werte mit
+- Eigene Looks: aufklappbar unter den Standard-Looks, speichern mit Name, Rechtsklick = Überschreiben / Löschen
+- Eigene Looks = Farb-Presets der Farbe-Karte (gemeinsam), die Vice-City-Looks stehen jetzt auch im Farb-Presets-Menü
+- Farb-Presets speichern jetzt auch Schärfe und Bloom mit
+
+[43] 06.12. | GTA VI: Effekte in der Looks-Karte
+- Neuer Bereich "Effekte" (statt nur Licht & Schärfe): Textur, Klarheit, Dunst entfernen, LUT, dann Licht & Schärfe
+- LUT direkt im GTA-VI-Tab: An/Aus, LUT-Datei, .cube importieren, Cineon/sRGB/PQ, LUT-Stärke
+- Gleiche Werte wie unter Bildqualität → Farbe → Effekte (beide Stellen zeigen immer dasselbe)
+
+[44] 06.12. | Eigene Looks & Effekte aufgeräumt
+- Gleicher Name wie ein eigener Look = direkt überschreiben (Knopf zeigt "Überschreiben")
+- Namen der Standard-Looks sind gesperrt, Standard-Looks lassen sich nicht löschen oder überschreiben
+- Mülltonne auf den Kacheln der eigenen Looks zum Löschen
+- Effekte, LUT und Licht & Schärfe im GTA-VI-Tab mit Trennlinien
+- Bildqualität → Farbe: Effekte-Bereich entfernt (jetzt nur noch im GTA-VI-Tab)
+
+[45] 06.12. | GTA VI: Effekte-Gruppen aufklappbar
+- Reihenfolge: Effekte (Textur, Klarheit, Dunst) → Licht & Schärfe → LUT
+- LUT: erst LUT-Datei, darunter LUT-Stärke, dann Import und Cineon/sRGB/PQ
+- Jede Gruppe mit kleinem Pfeil-Kasten rechts auf- und zuklappbar, Zustand bleibt gespeichert
+- Bildqualität → Farbe: Farb-Presets und Speichern entfernt (jetzt über "Eigene Looks" im GTA-VI-Tab)
+
+[46] 06.12. | Effekte einzeln und als Gruppe an/aus
+- Effekte und Licht & Schärfe haben einen eigenen An/Aus-Schalter für die ganze Gruppe (unabhängig von LUT)
+- Jeder Effekt hat ein kleines Häkchen-Feld zum einzelnen Ein-/Ausschalten (Bloom-Schwelle folgt Bloom)
+- Ausgeschaltet bleiben die Werte erhalten; der Zustand wird auch in eigenen Looks mitgespeichert
+- Eigene Looks: Farbverlauf der Kachel kommt jetzt aus den echten Werten des Looks (gleiche Werte wie ein Standard-Look = gleicher Verlauf)
+
+[47] 06.12. | Eigene Looks: Kachel-Symbole
+- Auf jeder eigenen Kachel: Duplizieren, Überschreiben, Löschen - mit Erklärung beim Drüberfahren
+- Überschreiben und Löschen fragen direkt in der Kachel "BIST DU DIR SICHER?" mit Ja / Nein
+- Speichern mit einem Namen, den es schon gibt, ist gesperrt (kein automatisches Überschreiben mehr)
+- Aktiver Look: deutlicher Haken im Akzent-Kreis; Symbole größer und kontrastreicher
+
+[48] 07.12. | Textfelder: Klick daneben beendet die Eingabe
+- Gilt für den Namen eigener Looks, die HUD-Bereichsnamen und alle Textfelder in Dialogen
+- Danach gehen Tastenkürzel wie V (Vergleich) sofort wieder
+
+[49] 07.12. | Klick daneben wirkt jetzt überall
+- Auch beim Klick auf Kacheln, Karten und Regler in den Einstellungen (vorher nur über dem Bild)
+- Gilt für alle Textfelder und die Zahlenfelder der Regler - zentral im Programm gelöst
+
+[50] 07.12. | Look-Steuerung im GTA-VI-Tab
+- Fix: Überschreiben eines eigenen Looks setzt die Werte nicht mehr auf 0
+- Karte "Farbe" aus Bildqualität ist jetzt "Look-Steuerung" im GTA-VI-Tab
+- Sitzt ganz oben in der Looks-Karte, über den Looks
+- Zurücksetzen-Symbol rechts neben dem An/Aus-Schalter
+- "Halten für Original" links neben Vor NR / Nach NR
+- Rückgängig, Wiederholen, Kopieren und Einfügen entfernt
+- Zurücksetzen schaltet auch den aktiven Look aus
+
+[52] 07.12. | Halten für Original & Vergleich in der Look-Steuerung
+- "Halten für Original" hat denselben Hintergrund wie Vor NR / Nach NR
+- Vorne steht die Taste (z. B. V), hinten das Auge
+- Vergleich Original / verbessert jetzt in der Look-Steuerung
+- "V gedrückt halten für das Original" jetzt in der Look-Steuerung
+- Beides aus dem Reiter Anzeige entfernt
+
+[53] 07.12. | Linse & Lichter und Experimentell
+- Neue Gruppe "Linse & Lichter" im GTA-VI-Tab unter Licht & Schärfe
+- Linsenreflexe: farbige Flecken von hellen Lichtern (wie Fx1)
+- Halo-Flare: Regenbogen-Ring und Reflexe mit Farbsaum (wie Fx2)
+- Lichtsterne: Strahlen um Laternen und Scheinwerfer
+- Neuer Bereich "Experimentell" in Licht & Schärfe
+- Experimentell: anamorphe Streifen, Halation, chromatische Aberration, Vignette
+- Experimentell: Filmkorn, Lichtstrahlen, Linsenschmutz, Auto-Belichtung
+- HUD-Schutz-Bereiche werfen keine Reflexe und Strahlen
+- Alle neuen Werte werden in eigenen Looks mitgespeichert
+
+[54] 07.12. | Übersetzungen & Vergleich wieder da
+- Fix: "Halten für Original" mit Taste und Auge ist wieder da (ging mit [53] verloren)
+- Fix: Vergleich Original / verbessert ist wieder in der Look-Steuerung
+- Alle Veyra-City-Texte sind jetzt in allen 11 Sprachen übersetzt
+- Betrifft GTA-VI-Tab, Bildqualität, HUD-Schutz, Einstellungen und Startseite
+- Neue HUD-Bereiche heißen in der eingestellten Sprache (z. B. "Area 1")
+
+[55] 07.12. | Lichtstrahlen & Streifen ohne Stufen, Regler bis 100
+- Fix: Lichtstrahlen ohne Stufen und Kopien des Lichts
+- Lichtstrahlen reichen nicht mehr über das ganze Bild, nur hellere Lichter strahlen
+- Fix: anamorphe Streifen sind jetzt glatt statt gestreift
+- Aberration, Vignette, Filmkorn und Auto-Belichtung jetzt direkt in Licht & Schärfe
+- Experimentell: nur noch Streifen, Halation, Lichtstrahlen und Linsenschmutz
+- Alle Stärke-Regler gehen jetzt bis 100 statt 10 (1 = Standard bleibt)
+
+[56] 07.12. | Regler 0-10, Eintippen bis 100, ruhige Lichtstrahlen
+- Fix: Regler lassen sich wieder unter 1 stellen
+- Stärke-Regler gehen wieder bis 10, eingetippt sind bis 100 möglich
+- Auto-Belichtung steht jetzt über Schärfe
+- "Chromatische Aberration" heißt jetzt kurz "Aberration" und steht in einer Zeile
+- Fix: Lichtstrahlen wackeln nicht mehr (Ziel der Strahlen wird geglättet)
+
+[57] 07.12. | Linsen-Effekte neu gebaut, Stärken neu eingestellt
+- Fix: Linsenreflexe sind weiche, runde Flecken statt Kopien des ganzen Bilds
+- Fix: Halo-Flare ohne bunte Kopien von Zaun, Stühlen und Lampen
+- Fix: Lichtsterne mit durchgehenden Strahlen statt gepunkteter Linien
+- Reflexe, Halo und Sterne entstehen nur noch an echten Lampen, nicht an hellen Flächen oder weißer Kleidung
+- Strahlen der Lichtsterne: 4, 6 oder 8
+- Stärke 1 entspricht jetzt deinen Wunschwerten (Streifen, Filmkorn, Vignette, Aberration, Lichtstrahlen)
+- Alle Stärke-Regler gehen von 0 bis 2, Einrasten bei 1, eintippen weiter bis 100
+
+[58] 07.12. | Vice-City-Looks mit Linsen-Effekten, Linsenschmutz entfernt
+- Linsenschmutz komplett entfernt
+- Vice City Sunset: Halation, weiche Lichtsterne, Lichtstrahlen, leichte Vignette
+- Neon Night: blaue anamorphe Streifen, Sterne an Neonlichtern, Halo, Farbsaum
+- Cinematic: Streifen, Halo, Linsenreflexe, Filmkorn, kräftige Vignette
+- Realistisch: Auto-Belichtung, leichte Reflexe, Aberration und Vignette
+- Look ausschalten schaltet auch seine Linsen-Effekte aus
+- Die Look-Stärke verändert die Linsen-Effekte nicht
+
+[59] 08.12. | Gruppen neu geordnet, Feinregler aufklappbar, Linsenreflexe ruhiger
+- "Licht & Schärfe" heißt jetzt "Schärfe & Kamera": Schärfe, Aberration, Vignette, Filmkorn
+- Linse & Lichter: oben Auto-Belichtung und Bloom, darunter Reflexe, Halo und Sterne
+- Reihenfolge: Schärfe & Kamera, Linse & Lichter, Experimentell (eigene Gruppe)
+- Bloom, Linsenreflexe, Halo-Flare und Lichtsterne: Feinregler mit Pfeil-Kasten auf- und zuklappbar
+- Fix: Linsenreflexe entstehen nur noch an Lampen und Sonne, nicht an Himmel, Wolken oder Kleidung
+- Linsenreflexe dezenter gefärbt, am Bildrand schwächer und auch bei hohen Werten begrenzt
+
+[60] 08.12. | NR-Looks & Build schließt Veyra selbst
+- Neue Looks: NR-Look, NR-Look Sanft, NR-Look Stark (nachgebauter AMD-NR-Look)
+- NR-Looks: mehr Struktur und Klarheit, schärfer, etwas kühler und entsättigt
+- Build: Ist Veyra noch offen, wird es geschlossen statt mit Fehler abzubrechen
+- Danach 5 Sekunden Leiste, dann neuer Versuch (höchstens 3x)
+
+[61] 08.12. | NR-Looks behalten die Farbe, Experimentell in Linse & Lichter
+- Fix: NR-Looks werden in der Kachel ausgewählt (Haken und Rahmen)
+- NR-Looks ändern Sättigung und Dynamik nicht mehr - die Farben bleiben
+- Experimentell sitzt jetzt unten in Linse & Lichter, weiter auf- und zuklappbar
+- Schalter von Linse & Lichter schaltet Experimentell mit aus
+
+[62] 08.12. | Build schließt Veyra schon vor dem Bauen
+- Ist Veyra offen, wird es jetzt vor dem Bauen geschlossen (nicht erst vor dem Installieren)
+- Erst das rote FEHLER-Banner, dann 5 s Leiste "Veyra ist noch geöffnet und wird geschlossen"
+- Danach 3 s Leiste "Versuche es erneut", dann neue Prüfung (höchstens 3x)
+- Vor dem Installieren wird nochmal geprüft, falls Veyra während des Bauens gestartet wurde
+
+[63] 08.12. | Look-Stärke 0 = ganz aus, NR-Looks in Eigene Looks
+- Fix: Look-Stärke 0 schaltet den ganzen Look aus, auch Textur, Klarheit, Dunst, Schärfe, Bloom und Linsen-Effekte
+- Bis Stärke 1 wachsen alle Effekte mit, über 1 wird nur die Farbstimmung kräftiger
+- Gilt auch für eigene Looks
+- NR-Look und NR-Look Stark stehen jetzt fest ganz oben in "Eigene Looks"
+- Die beiden lassen sich nicht ändern oder löschen, NR-Look Sanft bleibt bei den Standard-Looks
+
+[64] 08.12. | Look-Stärke als Multiplikator, Enter über Zahlenfeldern
+- Look-Stärke multipliziert jetzt alle Effekte, auch über 1 (Stärke 2 x Schärfe 0,80 = 1,60 im Bild)
+- Die Regler und Zahlenfelder der Effekte behalten dabei ihre Grundwerte
+- Stärke ändern setzt eigene Effekt-Werte nicht mehr auf die des Looks zurück
+- Maus über einem Zahlenfeld + Enter = direkt eintippen, überall in Veyra
+- NR-Look Sanft entfernt
+
+[65] 08.12. | Neues Design für das Bau-Fenster
+- Kopf als Rahmen mit Farbverlauf: Quellcode, Compiler, Profil, Startzeit und Ablauf 1-2-3
+- Fortschrittsbalken mit Farbverlauf und weichen Kanten, ohne Schrittzahl ein wandernder Balken
+- Jeder Schritt mit Nummern-Chip, Status-Zeile und Zeit
+- Fehlermeldungen beim Bauen in einem roten Rahmen
+- BUILD READY, INSTALLIERT und FEHLER mit Haken bzw. Kreuz bleiben, jetzt mittig mit Farbverlauf und Trennlinien
+- Countdown-Leisten mit Symbol und Farbverlauf: orange beim Schließen von Veyra, Farbe von Veyra City vor der Installation
+- Abbruch- und Fehlermeldungen als rote Chips mit richtigen Umlauten
+- Was ist neu mit Nummern-Chip, Installierte Dateien als Tabelle mit Spaltenköpfen
+- Abschluss-Box mit Gesamtzeit und Uhrzeit, Schließen-Leiste mit Balken
+- Alle Funktionen bleiben gleich: Veyra schließen und neu versuchen, Esc, Leertaste, automatische Installation und Start
+
+[66] 08.12. | Großer Text nach dem Konfigurieren
+- Nach dem Konfigurieren erscheint jetzt groß KONFIGURIERT mit Haken (Lavendel bis Türkis)
+- Haken bei „fertig“ wird wieder richtig angezeigt (war lila und klebte am Text)
+- Reste der Statuszeile (z. B. „t/build/x64-…“) werden jetzt vollständig gelöscht
+
+[67] 08.12. | Leisten bleiben sichtbar
+- Konfigurieren, Kompilieren und Installieren: der volle Balken mit 100 % und Haken bleibt stehen, wenn der Schritt fertig ist
+- Schlägt ein Schritt fehl, bleibt der Balken rot an der Stelle stehen, an der es abgebrochen ist
+- Die Leisten „Veyra wird geschlossen“ und „Versuche es erneut“ haben jetzt dieselben Farben wie die anderen
+- Ist eine Countdown-Leiste abgelaufen, verschwindet [Esc] ABBRECHEN und ein Haken erscheint
+
+[68] 08.12. | Fenster bleibt 2 Minuten offen
+- Nach dem Installieren schließt sich das Bau-Fenster erst nach 2 Minuten (vorher 60 s)
+- Die Restzeit wird ab einer Minute als Minuten angezeigt (z. B. 1:45 min)
+- Mit der Leertaste schließt es weiterhin sofort
+
+[69] 08.12. | Ordner-Symbole für Screenshots und Aufnahmen
+- Neben dem Screenshot-Knopf gibt es ein Ordner-Symbol, das den Screenshot-Ordner öffnet
+- Rechts neben der Sofortwiederholung gibt es ein Ordner-Symbol für den Aufnahme-Ordner
+- Dort landen Aufnahmen und Sofortwiederholungen
+- Tooltips in allen Sprachen übersetzt
+
+[70] 08.12. | Ordner-Knöpfe überarbeitet
+- Die beiden Ordner-Knöpfe sehen jetzt aus wie die anderen Knöpfe (mit Rahmen)
+- Der Aufnahme-Ordner sitzt jetzt direkt rechts neben dem Aufnahme-Knopf
+- Kleines Abzeichen am Ordner: Kamera = Screenshots, roter Punkt = Aufnahmen und Sofortwiederholungen
+
+[71] 08.12. | GPU-Stufen: Ausgabe und FG werden wieder gemessen
+- Ausgabe und FG zeigen in der Karte GPU-Stufen wieder ms statt „Ungemessen“ bzw. „Im SDK“
+- Ursache: Mit XeSS wird die Ausgabe-Stufe beim Start neu angelegt, und die neue hat ihre Zeiten nicht mehr gemeldet
+- Die Messung wird jetzt bei jedem Durchlauf wieder eingeschaltet, genau wie bei den anderen Stufen
+
+[72] 08.12. | Hotkeys in den Tooltips
+- Tooltip vom Screenshot-Knopf zeigt jetzt auch die Taste (z. B. „Screenshot speichern · F12“)
+- Tooltip vom Aufnahme-Knopf zeigt jetzt auch die Taste
+- Ist keine Taste vergeben, steht dort „keine Taste“
+
+[73] 08.12. | Schätzwert für Anzeige und 1% low bei XeSS
+- Mit XeSS zeigen Anzeige und 1% low jetzt einen Schätzwert statt „—“
+- Schätzwerte stehen mit „≈“ davor, damit man sie von echten Messungen unterscheidet
+- Anzeige ≈ Ausgabetakt von XeSS, höchstens so hoch wie die Monitorfrequenz
+- 1% low ≈ langsamste 1 % der XeSS-Ausgabeabstände der letzten 10 s, erscheint nach ca. 10 s
+- Ohne XeSS bleibt alles wie vorher: echte Messung über Windows
+- Tooltips erklären, dass es ein Schätzwert ist (alle Sprachen)
+
+[74] 08.12. | Bildeffekte in Ausgabegröße statt 4K
+- Effekte, Schärfe & Kamera und Linse & Lichter laufen jetzt erst nach dem Verkleinern auf die Ausgabegröße (z. B. 1440p statt 4K)
+- Spart viel GPU-Zeit (bei 4K-Capture und 1440p-Ausgabe 2,25-mal weniger Pixel)
+- Alle Abstände (Lichtsterne, Streifen, Reflexe, Lampenerkennung) werden mitskaliert, die Looks sehen gleich aus
+- Farbe und LUT bleiben an ihrem alten Platz, nur die Effekte wandern
+- Neue Zeile „Bildeffekte“ in der Karte GPU-Stufen zeigt, was die Effekte kosten
+- „Eingang“ wird dadurch deutlich kleiner
+
+[75] 08.12. | Verarbeitungszeit zählt die Bildeffekte mit
+- Die Anzeige „Verarbeitungszeit“ zählt jetzt auch die Bildeffekte (Effekte, Schärfe & Kamera, Linse & Lichter)
+- Vorher stand dort 0.0 ms, wenn außer den Bildeffekten keine andere Verarbeitung lief (z. B. XeSS ohne Optical Flow)
+- Die Frame-Generierung von XeSS läuft weiter im SDK und wird dort nicht mitgezählt (wie im Original)
+
+[76] 08.12. | Deutsche Übersetzungen ausgebessert
+- „Haushaltsmittel“ in der Karte GPU-Stufen heißt jetzt richtig „Budget“
+- „Rahmenüberspringungen“ heißt jetzt „übersprungene Frames“
+- Weitere Stellen, an denen „Frame“ falsch als „Rahmen“ übersetzt war, ausgebessert (z. B. „Frames: verarbeitet / erzeugt“, „Frame-Takt-Reparatur“, Puffer- und Fehlermeldungen)
+
+[77] 08.12. | Linsenreflexe wie in ReShade
+- Linsenreflexe neu aufgebaut: kleine, farbige Flecken auf der Linie durch die Bildmitte statt großer verwaschener Flecken
+- Die Reflexe sind jetzt höchstens so groß wie die Lampe selbst, meist kleiner (vorher wurden Lampen bis zu 4-fach vergrößert gespiegelt)
+- Jeder Reflex hat einen Farbsaum: Rot, Grün und Blau leicht versetzt, wie bei einer echten Linse
+- Kräftigere eigene Farbe pro Reflex
+- Halo-Flare und Lichtsterne bleiben unverändert
+
+[78] 08.12. | Linsenreflexe: klein, klar und von der Lampe aus
+- Die Reflexe beginnen jetzt an der Lampe und laufen als Kette zur Bildmitte, ein Teil liegt kleiner und schwächer gegenüber
+- Quelle sind nur noch leicht verwischte Lampen statt stark verwischtem Licht: kleine, klare Flecken statt großer verwaschener Flächen
+- Alle Reflexe sind kleiner als die Lampe selbst
+- Farbsaum (R/G/B-Versatz) und eigene Farbe pro Reflex bleiben
+
+[79] 08.12. | Linsenreflexe weicher und dezenter
+- Reflexe waren zu scharf und zu hell: ganze Riesenräder und Laternen wurden als bunte Kopien gespiegelt
+- Jetzt weiche, runde Flecken statt scharfer Kopien (Quelle wieder etwas verwischt, aber nicht so stark wie früher)
+- Nur noch 6 statt 8 Reflexe, insgesamt deutlich schwächer
+- Farbsaum viel feiner: nur ein dünner Regenbogenrand statt drei versetzter Bilder in Rot, Grün und Blau
+- Position bleibt: von der Lampe zur Bildmitte, ein Teil schwächer gegenüber
+
+[80] 08.12. | Linse & Lichter neu sortiert, Glättung für Lichtstrahlen
+- Anamorphe Streifen und Lichtstrahlen sind von Experimentell nach Linse & Lichter umgezogen
+- Linsenreflexe, Halo-Flare und Lichtsterne liegen jetzt in Experimentell (unten in Linse & Lichter)
+- Der Schalter von Experimentell schaltet jetzt Linsenreflexe, Halo-Flare, Lichtsterne und Halation
+- Neuer Regler „Glättung“ unter Lichtstrahlen (aufklappen): 0 = Strahlen folgen sofort, 1 = sehr ruhig
+- Standard 0,8 = so wie bisher; deine eingestellten Werte bleiben erhalten
+
+[81] 08.12. | Lichtstrahlen: Schwelle, Länge, längere Glättung, kein Zittern
+- Neue Regler unter Lichtstrahlen: „Strahlen-Schwelle“ (höher = nur die hellsten Lichter strahlen) und „Strahlen-Länge“
+- „Glättung“ geht jetzt von 0 bis 10 (etwa Sekunden), Standard 2 = wie bisher
+- Zittern behoben: Die Lichtquelle für die Strahlen wird jetzt aus ganzen Bildbereichen ermittelt statt aus einzelnen Pixeln, sie springt bei langsamer Kamerabewegung nicht mehr hin und her
+- Dadurch ist auch Glättung 0 jetzt ruhig nutzbar
+
+[82] 09.12. | Umzug auf Veyra 2.2.5
+- Veyra City basiert jetzt auf Veyra 2.2.5 statt 2.2.4, alle bisherigen Veyra-City-Änderungen [1]–[81] sind übernommen
+- Neu von Veyra 2.2.5: gleichmäßigere Bildausgabe bei 60/120 Hz und G-SYNC, Effekte wechseln ohne langes Stocken
+- Neu von Veyra 2.2.5: Untertitel und HUD-Overlays auch in Aufnahme, Sofortwiederholung und virtueller Kamera
+- Neu von Veyra 2.2.5: HUD-Sperre und Untertitel-Schutz für GTA 6 neu aufgebaut, weniger Schlieren bei VFG
+- Neuer Schalter „FG-Glättung“ in unserer Frame-Generation-Karte (nur VFG 2×, etwas mehr Latenz)
+- Neuer Bereich „Spiel-Untertitel“ in den Einstellungen, direkt unter „Untertitel & Übersetzung“
+- 01 - BAUEN zeigt die Veyra-Version im Kopf und erkennt, wenn Veyra über das eingebaute Update aktualisiert wurde
+- Nach einem Update auf dieselbe Version baut 01 - BAUEN den Veyra-City-Patch automatisch wieder ein
+- Ist die installierte Veyra-Version neuer als der Quellcode, warnt 01 - BAUEN vorher und fragt nach
+
+[83] 09.12. | GitHub: Hochladen in den eigenen Fork, ohne SDKs
+- Neue Batch „03 - GITHUB HOCHLADEN“: lädt den Veyra-City-Quellcode in deinen eigenen Fork auf GitHub
+- Beim ersten Start fragt sie nach dem Link zu deinem Fork und merkt ihn sich im Logs-Ordner
+- Nicht hochgeladen werden die Hersteller-SDKs (third_party_local), der Build-Ordner (out) und Laufzeit-Dateien
+- Neue Datei VEYRA-CITY.md: Hinweis „inoffizielle Veyra-Version“, Lizenz GPL-3.0 und Herkunft
+
+[84] 09.12. | 01 - BAUEN: Systemprüfung, Dauer, Esc in jedem Schritt
+- Vor dem Bauen gibt es jetzt eine Systemprüfung: Prozessor, Arbeitsspeicher, Grafikkarte, freier Speicherplatz, Compiler, Qt, FFmpeg, OpenSSL, SDKs und Veyra-Version
+- Fehlt etwas Wichtiges, wird es rot markiert und gar nicht erst gebaut
+- Fehlende Hersteller-SDKs (z. B. nach dem Klonen von GitHub) werden einmalig selbst bei NVIDIA, Intel und AMD geladen
+- Jeder Schritt zeigt, wie lange er ungefähr dauert (aus den letzten Läufen), beim Kompilieren läuft eine Restzeit mit
+- Nach jedem Schritt steht da, wie lange er gedauert hat; oben im Kopf steht die geschätzte Gesamtdauer
+- Jeder Schritt lässt sich mit [Esc] abbrechen (Konfigurieren, Kompilieren, Installieren, SDKs laden)
+- Alle Fortschrittsbalken sind gleich lang und stehen genau untereinander
+- Schneller: Konfigurieren wird übersprungen, wenn sich die Einstellungen nicht geändert haben (CMake prüft Änderungen beim Kompilieren selbst); klappt das Kompilieren dann nicht, wird automatisch neu konfiguriert
+- Veyra darf beim Bauen offen bleiben, geschlossen wird erst direkt vor dem Installieren
+- Kopf zeigt jetzt „basiert auf Veyra 2.2.5“ (wird aus dem Quellcode gelesen)
+
+[85] 09.12. | 01 - BAUEN: Systemprüfung in Gruppen, sauberer Übergang, Sterne
+- Systemprüfung ist jetzt unterteilt in Hardware, Software und Veyra
+- „Installation startet automatisch“: wenn der Countdown fertig ist, verschwinden Text und Leiste, danach steht nur noch Schritt 3/3 Installieren da wie bei den anderen Schritten
+- Bei „Was ist neu“ stehen vor den Punkten jetzt kleine Sterne statt Punkte
+
+[86] 09.12. | Neues Icon, Bereiche zuklappbar, neue Farben, GitHub-Ordner
+- Neues Veyra-City-Icon (Programm, Fenster und Starter)
+- Deine eigenen Looks aus Veyra City 2.2.4 sind wieder da
+- Jeder Bereich (z. B. Effekte, HUD-Schutz, KI-Tools, Farbe) hat rechts einen Pfeil zum Auf- und Zuklappen, ein Klick auf die Überschrift geht auch
+- „Vice-City-Looks“ heißt jetzt „Effekte“ (Looks, Farbe und Bildeffekte für GTA VI)
+- Die Gruppe mit Textur, Klarheit und Dunst heißt jetzt „Details & Tiefe“
+- GPU-Stufen: jede Stufe hat eine eigene, klar unterscheidbare Farbe passend zu Veyra City
+- Videoleiste neu: Kapsel-Hintergrund, runder Play-Knopf im Veyra-City-Verlauf, Fortschritt im Verlauf Lavendel – Pink – Orange, Punkt zum Ziehen
+- Bildrate und Taktung: Werte, Verlaufslinie, Ringe und Statuslicht in deiner Akzentfarbe statt Grün (Warnungen bleiben gelb/rot)
+- Live-Bildpipeline: die Stationen stehen jetzt untereinander links, in Verarbeitungsreihenfolge
+- Neue Batch „03 - GITHUB VORBEREITEN“: legt den Ordner „Veyra City 2.2.5 - GITHUB“ an, darin nur die geänderten und neuen Dateien zum Hochladen im Browser, dazu eine Anleitung
+
+[87] 09.12. | Pipeline als Leiste links, Effekte-Überschrift, GPU-Last aufgeschlüsselt
+- „Vice-City-Looks“ heißt wieder „Vice-City-Looks“
+- Neue Überschrift „Effekte“ über allen Effekt-Gruppen (Details & Tiefe, Schärfe & Kamera, Linse & Lichter, Experimentell, LUT)
+- Live-Bildpipeline ist jetzt eine schmale Leiste links neben den Einstellungen: die Stationen stehen gedreht untereinander wie Reiter, ein Klick springt zur Station
+- Beim Drüberfahren über den Eingang oben in der Leiste stehen Name, Reserve in ms und der optische Fluss; der Rand zeigt die Reserve farbig an
+- Die Pfeile zum Auf- und Zuklappen der Bereiche sehen jetzt genauso aus wie die in den Karten
+- GPU-Auslastung: beim Drüberfahren zeigt eine Liste, woher die Last kommt – jede Veyra-Stufe mit Anteil und ms (gleiche Farben wie bei den GPU-Stufen) und der Rest (Treiber, Aufnahme, Windows, andere Programme)
+
+[88] 09.12. | Pipeline fett, Effekte über der Linie, Vergleich ruhig, Videoleiste kräftiger
+- Die Stationen in der Pipeline-Leiste sind jetzt fett geschrieben
+- „EFFEKTE“ steht jetzt über der Trennlinie
+- Vergleich Original / verbessert: der Hinweistext bleibt bei Aus, Teilen und Nur Original gleich, dadurch springt die Auswahl nicht mehr hin und her
+- Videoleiste: Zeitanzeige größer und fett, Play-/Pause-Knopf größer, alle Symbole (Untertitel, Ton, Liste, Vollbild, Drehen, Vor/Zurück) größer und mit kräftigeren Linien
+
+[89] 09.12. | Vergleich: Trennung verschieben, senkrecht/waagerecht, Trennlinie
+- Bei „Teilen“ gibt es jetzt einen Regler, mit dem du die Trennung verschiebst (links/rechts bzw. oben/unten), das Zurücksetzen-Symbol stellt sie wieder auf die Mitte
+- Zwei Symbole für die Richtung: senkrecht (links Original, rechts verbessert) oder waagerecht (oben Original, unten verbessert); der Regler heißt dann passend „Trennung links / rechts“ oder „Trennung oben / unten“
+- Beim Verschieben erscheint im Bild eine Trennlinie, damit du genau siehst, wo der Vergleich ist; mit „Trennlinie immer zeigen“ bleibt sie dauerhaft sichtbar
+- Ziehen mit der Maus im Bild geht auch waagerecht
+- „Vergleich Original / verbessert“ und „Vergleichsbild“: fetter Titel, Hinweis darunter, Auswahl darunter – nichts springt mehr
+- „V gedrückt halten für das Original“ sieht jetzt aus wie die Look-Steuerung (fetter Titel, Hinweis, Schalter rechts)
+- Richtung und „Trennlinie immer zeigen“ werden gespeichert
+
+[90] 09.12. | Vergleich: Linie drehen, Linienposition, V-Taste unter der Look-Steuerung
+- Neuer Regler „Linie drehen“: die Trennlinie lässt sich um bis zu 45° nach links oder rechts drehen (zusammen mit senkrecht/waagerecht also in jede Richtung), Zurücksetzen-Symbol = gerade
+- Beim Drehen erscheint die Trennlinie im Bild genauso wie beim Verschieben
+- Der Regler für die Lage heißt jetzt „Linienposition“
+- „V gedrückt halten für das Original“ steht jetzt direkt unter dem Schalter der Look-Steuerung
+- Übersetzungen ergänzt für alle neuen Texte (Vergleich, Linie, GPU-Auslastung) in allen 11 Sprachen
+- Die Drehung wird gespeichert
+
+[91] 09.12. | Vergleich: Linie ganz herum drehen mit Einrastpunkten, dünne pinke Linie, README für GitHub
+- „Linie drehen“ geht jetzt ganz herum (0–360°) und rastet ein bei senkrecht, waagerecht und diagonal; jeder Einrastpunkt hat einen kleinen Strich auf dem Regler
+- Diagonal heißt jetzt wirklich von Ecke zu Ecke (passend zum Seitenverhältnis des Bildes, bei 16:9 also 60,6°)
+- Die Linienposition schiebt die Linie in jeder Drehung quer durchs ganze Bild
+- Drei Schnellknöpfe für die Richtung: senkrecht, waagerecht, diagonal
+- Ziehen mit der Maus im Bild funktioniert in jeder Drehung
+- Die Trennlinie ist jetzt dünner, im Veyra-City-Pink und nur noch im Bild (nicht in den schwarzen Rändern)
+- Fix: die Drehung wurde nach dem Loslassen des Reglers auf den alten Wert zurückgesetzt
+- Neue Beschreibung VEYRA-CITY.md (mit Verweis auf @Likely7); „03 - GITHUB VORBEREITEN“ legt sie im GitHub-Ordner als README.md ab
+
+[92] 09.12. | Linie drehen: 0–180°, Einrasten funktioniert
+- „Linie drehen“ geht jetzt von 0 bis 180° (reicht für alle Richtungen: 0 = senkrecht, 90 = waagerecht, 180 = senkrecht mit Original rechts)
+- Nur noch 3 Einrastpunkte: Diagonale, waagerecht, andere Diagonale (dazu 0 über das Zurücksetzen-Symbol)
+- Fix: die Einrastpunkte haben nicht gegriffen, weil der Fangbereich nur etwa einen Pixel breit war; jetzt rastet der Regler zuverlässig ein
+
+[93] 09.12. | Linie drehen: Diagonale genau in die Ecken, gleiche Einraststriche
+- Diagonal (45° und 135°) geht jetzt genau von Ecke zu Ecke: die Linie wird im Bild selbst gerechnet, unabhängig vom Seitenverhältnis und von der Fenstergröße
+- Einrastpunkte: 45°, 90°, 135° und 180° (dazu 0° am Anfang) – jetzt auch am Ende ein Strich
+- Alle Einraststriche sind gleich groß und gleich hell wie der Strich am Anfang
+- Ziehen mit der Maus im Bild rechnet genauso, die Linie bleibt unter dem Mauszeiger
+
+[94] 09.12. | Fake-NR-Looks, NR-Look Stark mit deinen Werten, schmalere Karten-Köpfe
+- „NR-Look“ heißt jetzt „Fake-NR-Look“, „NR-Look Stark“ heißt „Fake-NR-Look Stark“
+- „Fake-NR-Look Stark“ hat jetzt die Werte aus deinem eigenen Look „NR-Look Stark Custom“ (Kontrast 30, Lichter −54, Tiefen 36, Schwarz −24, Sättigung −3, Textur 90, Klarheit 45, Dunst 18, Schärfe 1,5, Bloom 0,75, Lichtstrahlen 0,56, Auto-Belichtung 0,3, anamorphe Streifen 0,05)
+- KI-Bildverbesserung (NR) und Schönheit: das Schild „Experimentell“ heißt jetzt kurz „Exp.“, dadurch hat der Titel mehr Platz und bricht nicht mehr so oft um
+
+[95] 09.12. | Fix: Oberfläche startete nicht, Linie automatisch verschieben
+- Fix: Veyra startete mit „Failed to load the Veyra QML interface“ – nach dem „Exp.“-Schild fehlte ein Komma (mein Fehler aus [94])
+- Neuer Regler „Automatisch verschieben“ unter der Linienposition: die Trennlinie läuft von selbst hin und her, 0 = aus, 1 = langsam (ein Durchgang in 12 s) bis 10 = schnell (1,2 s)
+- Solange die Linie automatisch läuft, ist sie im Bild sichtbar
+
+[96] 09.12. | Fake-NR-Looks mit LUT 75, Automatisch verschieben ruhiger
+- Fake-NR-Look und Fake-NR-Look Stark stellen die LUT-Stärke jetzt auf 75
+- Automatisch verschieben zeigt die Trennlinie nicht mehr – sie erscheint nur, wenn du selbst verschiebst/drehst oder „Trennlinie immer zeigen“ an ist
+- Automatisch verschieben ist jetzt viel langsamer: ein Durchgang dauert 40 s geteilt durch den Wert (0,2 = 200 s, 1 = 40 s, 5 = 8 s, 10 = 4 s)
+- Der Regler rastet in Zehnteln ein, so trifft man Werte wie 0,2 oder 0,5 leicht
+
+[97] 09.12. | Vergleich neu sortiert, Übersetzungen geprüft
+- „Trennlinie immer zeigen“ steht jetzt ganz oben, über Richtung
+- „Automatisch verschieben“ steht jetzt ganz unten, unter „Linie drehen“
+- Reihenfolge: Trennlinie immer zeigen – Richtung – Linienposition – Linie drehen – Automatisch verschieben
+- Hinweis bei „Trennlinie immer zeigen“ genauer: Aus = die Linie erscheint nur, wenn du sie selbst verschiebst oder drehst
+- Alle Übersetzungen geprüft: alle Veyra-City-Texte haben alle 11 Sprachen; nachgetragen wurden die Look-Namen Vice City Sunset, Neon Night und Cinematic
+
+[98] 09.12. | Fake-NR-Looks: anamorphe Streifen 0,01, Linie zurück auf die Mitte
+- Fake-NR-Look und Fake-NR-Look Stark setzen die anamorphen Streifen jetzt auf 0,01
+- Wird „Automatisch verschieben“ wieder auf 0 (aus) gestellt, springt die Linienposition zurück auf den Standard (50 %, Mitte)
+
+[99] 09.12. | Fake-NR-Looks feiner eingestellt, Haken nach Look
+- Fake-NR-Look und Fake-NR-Look Stark: LUT-Stärke 60, Lichtstrahlen 0,45 mit Glättung 0,33, Auto-Belichtung 0,10
+- Beim Anwählen eines Looks bekommen alle Effekte, die im Look auf 0 stehen, keinen Haken mehr (aus); Effekte mit Wert bekommen ihren Haken
+- Looks ohne eigene Glättung setzen die Glättung der Lichtstrahlen wieder auf den Standard 2
+- Die Glättung wird nicht mit der Look-Stärke multipliziert
+
+[100] 09.12. | Fahndungs-Look: erkennt die Polizei-Sterne
+- Neuer Bereich „Fahndungs-Look“ im GTA-VI-Tab (unter Linse & Lichter), mit eigenem Schalter und Auf-/Zuklappen
+- Veyra liest die Fahndungssterne oben rechts und die Kompassleiste oben in der Mitte aus dem Bild
+- Geprüft wird die Sternform (alle fünf Zacken heller als die Kerben), so lösen heller Himmel oder Wände nichts aus
+- Erst nach gut 0,3 s sicher erkannten Sternen geht es los; blinkende Sterne werden überbrückt, solange der Kompass rot ist
+- Blaulicht am Rand: dezentes rot/blaues Pulsieren in den Bildecken, links rot, rechts blau, je zwei kurze Blitze
+- Bei laufender Verfolgung (Kompass wechselt rot/blau) ist das Blaulicht voll und schnell, während die Polizei nur sucht leiser und langsamer
+- Mehr Sterne = etwas stärkeres Blaulicht
+- Roter Schimmer: bei roten Sternen ein leichter roter Rand, der langsam atmet und in etwa 3 s ausläuft, wenn die Sterne weg sind
+- Beide Effekte einzeln mit Haken abschaltbar; 0 = aus, 1 = Standard, bis 2
+- Testanzeige (Schalter): oben in der Mitte zeigen Kästchen die erkannten Sterne, Punkte den Kompass (rot/blau) und Balken die Stärke von Blaulicht und Schimmer
+- Der Fahndungs-Look gehört zu keinem Look: Look-Wechsel und Look-Stärke ändern ihn nicht
+- Alle neuen Texte in allen 11 Sprachen
+
+[101] 09.12. | Fahndungs-Look: eigener Bereich, heller Himmel, Blaulicht einstellbar
+- Fahndungs-Look ist jetzt ein eigener Bereich im GTA-VI-Tab (wie Fahr-Look), mit eigener Karte und Schalter
+- Sterne werden jetzt auch vor hellem Himmel erkannt: geprüft wird der schwarze Rand aktiver Sterne (leere Plätze haben keinen)
+- In den Test-Videos fallen deutlich weniger Bilder aus (z. B. 62 statt 255 von 609), weiterhin kein Fehlalarm
+- Haken bei Blaulicht und Roter Schimmer lassen sich jetzt abnehmen (vorher lehnte Veyra die Bits 28-30 ab)
+- Auch der Schalter des Bereichs funktioniert dadurch jetzt richtig
+- Blaulicht und Roter Schimmer gehen jetzt bis 5 (vorher 2)
+- Blaulicht hat Feinregler (Pfeil rechts): Tempo (0,25-3, 1 = Standard) und Gleichmäßigkeit (1 = immer gleich, weniger = unregelmäßig wie echte Polizeilichter)
+- Neue Wahl „Position“: Links/Rechts, Oben/Unten, Abwechselnd (jeder Durchgang wechselt) oder Zufällig (jede Blitzfolge eine zufällige Seite)
+- Bei geringer Gleichmäßigkeit hat jede Blitzfolge ein eigenes Tempo und eine eigene Stärke, der zweite Blitz fällt mal schwächer aus
+- Position, Tempo und Gleichmäßigkeit bleiben beim Look-Wechsel erhalten
+- Alle neuen Texte in allen 11 Sprachen
+
+[102] 09.12. | Blaulicht wie echte Streifenwagen, Gleichmäßigkeit wirkt jetzt deutlich
+- Das Blaulicht blitzt jetzt wie ein echter Lichtbalken: je Farbe drei kurze Blitze statt zwei
+- Gleichmäßigkeit wirkt jetzt deutlich: weniger = 1 bis 4 Blitze je Farbe, verschobene Zeitpunkte, jeder Blitz eigene Stärke und Länge
+- Bei geringer Gleichmäßigkeit blitzt manchmal ein zweiter Wagen in der anderen Farbe auf der Gegenseite
+- Das Tempo schwankt bei geringer Gleichmäßigkeit stärker (0,4- bis 1,8-fach je Durchgang)
+- Neue Standardwerte: Blaulicht am Rand 5, Position Zufällig, Tempo 1,2 und Gleichmäßigkeit 0,35 (wie echte Streifenwagen)
+- Die neuen Standardwerte werden einmal beim nächsten Start gesetzt, danach gelten wieder deine eigenen Werte
+- Hinweise bei Tempo und Gleichmäßigkeit nennen die Werte für echte Streifenwagen; Rastpunkte an den Standardwerten
+- Neue Texte in allen 11 Sprachen
+
+[103] 09.12. | Fahndungs-Look hört sauber auf, Leisten-Position in der Leiste
+- Das Blaulicht hört jetzt auf, sobald keine Sterne mehr da sind (nach etwa 1 s statt nach mehreren Sekunden)
+- Verschwindet das HUD (Tod, Zwischensequenz, Ladebild, Schwarzbild, Menü), endet die Fahndung nach etwa einer halben Sekunde
+- Ein ganz rot gefärbtes Bild wie „Außer Gefecht“ zählt nicht mehr als roter Kompass (die Leiste muss ein dünner Strich sein)
+- Das Blaulicht blendet in gut einer halben Sekunde aus und geht dann ganz auf 0 (bei Stärke 5 blieb vorher lange ein Rest)
+- Neuer Knopf in der Leiste oben (neben der Lampe): zeigt mit einem kleinen Symbol, wo die Leiste sitzt
+- Ein Klick schiebt die Leiste weiter: Links → Mitte → Rechts → Links (gleiche Einstellung wie unter Darstellung)
+
+[104] 09.12. | Einsatzlicht (ELS-Stil), Kampf-FX, Blaulicht in den Ecken
+- Neu im Fahndungs-Look: „Einsatzlicht (ELS)“ – echte Blaulichter im Spiel bekommen einen großen farbigen Schein und werfen Licht auf Straße, Wände und Autos in der Nähe
+- Das Einsatzlicht blinkt im Takt der echten Lichter im Spiel
+- Erkannt werden helle rote und blaue Lichter, bei denen in der Nähe Rot und Blau im Wechsel aufleuchten (Lichtbalken); blinkende Lichter wiegen stärker als stehende
+- Rücklichter, Ampeln und Neon allein lösen das Einsatzlicht nicht aus; Kompass, Sterne und Minimap werden ausgelassen
+- Einsatzlicht: Stärke (0 = aus, Standard 1, bis 5), Reichweite (0,3–3) und „Nur bei Fahndung“
+- Am stärksten wirkt es nachts; tagsüber sind die Lichter im Spiel klein und der Effekt bleibt schwach
+- Neuer Bereich „Kampf-FX“ im GTA-VI-Tab mit eigenem Schalter
+- Schüsse werden an der Munitionsanzeige oben rechts erkannt (in den Test-Videos sauber, beim Fahren und vor hellem Himmel kein Fehlalarm)
+- Treffer werden an der Lebensleiste oben links erkannt, wenn sie nach etwa 0,25 s stabil kürzer ist
+- Schuss-Punch: jeder Schuss gibt einen kurzen Kick in Helligkeit und Kontrast, das Bild zuckt ein paar Pixel, dazu ein Farbsaum
+- Gefechts-Look: während der Schießerei und etwa 3 s danach kälter, kontrastreicher, leicht entsättigt, dunklerer Rand und etwas Korn
+- Treffer-Effekt: roter Puls am Rand, kurz entsättigt, etwas dunkler und unscharf
+- Alle drei Kampf-Effekte: 0 = aus, Standard 1, bis 5
+- Testanzeige zeigt rechts neben den Sternen: gelb = Schuss, rot = Treffer, gelber Balken = Gefecht
+- Blaulicht am Rand: neue Position „Ecken“ (rot oben links und unten rechts, blau oben rechts und unten links)
+- „Zufällig“ wählt jetzt auch die Ecken
+- Das Blaulicht ist jetzt ein weicher, runder Lichtfleck statt eines geraden Streifens – wirkt nicht mehr eckig
+- Neuer Regler „Reichweite“ beim Blaulicht: wie weit es zur Bildmitte reicht (0,15–1,2, Standard 0,55)
+- Position ist jetzt eine Auswahlliste (fünf Möglichkeiten)
+- Gleichmäßigkeit wirkt jetzt richtig: der Zufall nutzte sin(), das auf Grafikkarten bei großen Zahlen ungenau ist und fast immer ähnliche Werte lieferte; jetzt ein Ganzzahl-Zufall
+- Einsatzlicht und Kampf-FX werden beim nächsten Start einmal auf Standard 1 gesetzt; Look-Wechsel ändern sie nicht
+- Alle neuen Texte in allen 11 Sprachen
+
+[105] 09.12. | Auflösung für Aufnahmen und Screenshots, Wiederholungs-Länge in der Leiste, Veyra City.exe
+- Neu in den Einstellungen: „Aufnahme-Auflösung“ (Original, 1080p, 1440p, 4K) für Aufnahmen und Sofortwiederholung
+- Neu in den Einstellungen: „Screenshot-Auflösung“ (Original, 1080p, 1440p, 4K)
+- Original = so groß wie das Bild in Veyra (wie bisher); sonst wird auf die gewählte Höhe umgerechnet, das Seitenverhältnis bleibt
+- Verkleinern mittelt alle Bildpunkte im Bereich (kein Flimmern), Vergrößern ist weich (bilinear)
+- Aufnahmen werden schon auf der Grafikkarte beim Umwandeln umgerechnet – kostet kaum Leistung
+- Eine neue Aufnahme-Auflösung gilt ab der nächsten Aufnahme; die Sofortwiederholung beginnt sofort einen neuen Abschnitt in der neuen Auflösung
+- In der Pro-Leiste oben: kleiner Pfeil neben dem Screenshot-Knopf (Screenshot-Auflösung), neben der Aufnahme (Aufnahme-Auflösung) und neben dem Schalter der Sofortwiederholung (Länge 15 s bis 10 Min.)
+- Der Starter heißt jetzt „Veyra City.exe“ (Dateibeschreibung „Veyra City“); 02 - INSTALLIEREN setzt ihn ein und entfernt die alte Veyra.exe
+- Ältere Ordner mit Veyra.exe werden von 01 und 02 weiter erkannt; Veyra startet auch, wenn nur die alte Veyra.exe da ist
+- Alle neuen Texte in allen 11 Sprachen
+
+[106] 09.12. | Bessere Schuss-/Treffer-Erkennung, Hitmarker, Schuss-Punch einzeln + FOV-Zoom, ELS färbt die Umgebung, Suchgebiet-Look, Fahndungs-Look neu geordnet
+- Schuss-Erkennung neu: die Munitionszahl wird feiner gelesen (24 x 12 Punkte, nur der Kern der Ziffern) und ein Schuss zählt erst, wenn die Zahl wieder ruhig steht und sich deutlich geändert hat
+- Treffer, Wackeln oder Farbsaum am HUD lösen dadurch keinen Schuss-Punch mehr aus (an deinen Clips getestet, beim Fahren kein Fehlalarm)
+- Treffer-Erkennung verbessert: gemessen wird nur die normale Lebensleiste links vom weißen Teilstrich, je Punkt der mittlere von drei Zeilen (die Leiste rutscht, wenn die Ausdauer-Leiste erscheint)
+- Neu: Hitmarker-Erkennung am Fadenkreuz – weißes/gelbes Kreuz = Treffer, rotes Kreuz = tödlich (an deinen Clips ohne Fehlalarm erkannt)
+- Neu: Hitmarker-Effekt – bei Treffer ein kurzer heller Kick, bei tödlichem Treffer ein Kill-Moment (kurz fast schwarzweiß, dunkler Rand, leichter Zoom)
+- Schuss-Punch hat jetzt eigene Feinregler (Pfeil rechts): Helligkeit, Kontrast, Wackeln, Farbsaum
+- Neu beim Schuss-Punch: FOV-Zoom – das Bild zoomt beim Schuss kurz hinein und federt zurück
+- Jeder Kampf-Effekt hat jetzt einen eigenen Haken: Schuss-Punch, Gefechts-Look, Treffer-Effekt, Hitmarker-Effekt
+- Einsatzlicht (ELS) erkennt nur noch echte Blaulichter: die Lampe muss heller als ihre Umgebung sein und rot/blau blinken – Personen, Autos, Rücklichter und Laternen leuchten nicht mehr mit
+- Einsatzlicht färbt jetzt die Umgebung im Blinktakt ein: neue sehr weite Lichtstufe auf Boden, Wände und Autos (weit mehr als 2 m), die Farbe sättigt sich statt zu überstrahlen
+- Reichweite des Einsatzlichts deutlich größer: 1 = gut ein Fünftel der Bildhöhe, 3 = fast das ganze Bild
+- Neu: „Ampel & farbiges Licht“ – ruhig leuchtende farbige Lampen (z. B. rote Ampel) werfen rötliches Licht auf Boden und Umgebung, mit eigenem Regler und Haken
+- Einsatzlicht hat jetzt einen eigenen Haken
+- Stern-Zustände werden unterschieden: weiß = Verfolgung (Blaulicht voll), grau = Polizei sucht (leiser), blinkend = Polizei sieht dich nicht (noch leiser und langsamer), rot = Suchgebiet
+- Roter Schimmer ersetzt durch „Suchgebiet-Look“ bei roten Sternen: leicht entsättigt und kühl, dunkler Rand atmet, alle 7 s streicht ein Suchscheinwerfer übers Bild – ohne Rot, damit es nicht wie wenig Leben aussieht
+- Fahndungs-Look neu geordnet in Bereiche: Blaulicht am Rand, Suchgebiet, Licht in der Spielwelt, Test & Anzeige
+- Blaulicht am Rand in der Reihenfolge Position, Stärke, Gleichmäßigkeit, Tempo, Reichweite – alle immer sichtbar
+- Neu: Schalter „Test: Blaulicht erzwingen“ – blinkt auch ohne Sterne zum Ausprobieren (wird nicht gespeichert)
+- Testanzeige erweitert: Stern-Zustand, Schuss, Treffer, Hitmarker, tödlich, Balken für Blaulicht, Suchgebiet, Gefecht und Lebensleiste, die gelesene Munitionszahl und die erkannten Hitmarker-Striche
+- Neu: Schalter „Messpunkte“ – zeigt direkt im Bild, wo gemessen wird (Sterne, Kompass, Munition, Lebensleiste, Fadenkreuz-Fenster)
+- Infotexte der Testanzeige und der Kampf-FX erklären jetzt genau, was erkannt wird und was die Farben bedeuten
+- Ampel-Licht und Hitmarker-Effekt werden beim nächsten Start einmalig auf 1 gestellt
+- Alle neuen Texte in allen 11 Sprachen
+
+[107] 10.12. | Munition an allen HUD-Stellen, Test-Knöpfe für jeden Effekt, Feinregler für Gefecht/Treffer/Hitmarker, ELS nur Blaulicht
+- Schuss-Erkennung liest die Munition jetzt an allen drei Stellen, an denen GTA VI sie zeigt: ohne Sterne ganz oben, mit Sternen darunter, mit Sternen und roten Heat-Symbolen noch tiefer – das passende Feld wird automatisch gewählt
+- Das Munitions-Feld ist breiter und reicht jetzt bis zum rechten Rand der Zahl (vorher wurde nur der linke Teil gelesen) und ist doppelt so fein (68 x 14 Punkte)
+- Die Ziffern werden auch mit warmem oder kühlem Look noch als Weiß erkannt; langsame Änderungen hinter der Anzeige (Wolken, Licht) lösen keinen Schuss mehr aus
+- Lebensleiste: gemessen wird jetzt die ganze Leiste (normale und Bonus-Gesundheit, 32 Punkte) statt nur der linken Hälfte
+- Hitmarker-Suchfenster sitzt jetzt genau in der Bildmitte (vorher 10 px zu hoch)
+- Neu: „Test“-Knopf bei jedem Effekt – Blaulicht am Rand, Suchgebiet, Einsatzlicht (gedachter Lichtbalken in der Bildmitte), Schuss-Punch, Gefechts-Look, Treffer, Hitmarker und Kill-Moment lassen sich ohne Erkennung auslösen und so einstellen (wird nicht gespeichert)
+- Der Schalter „Test: Blaulicht erzwingen“ ist jetzt der Test-Knopf in der Blaulicht-Zeile
+- Gefechts-Look hat eigene Feinregler: Kühle, Kontrast, Entsättigung, Dunkler Rand, Filmkorn
+- Treffer-Effekt hat eigene Feinregler: Roter Rand, Entsättigung, Unschärfe, Farbsaum
+- Hitmarker-Effekt hat eigene Feinregler: Treffer-Kick, Zoom, Kill: Schwarzweiß, Kill: Dunkler Rand (mit eigenem Test für den Kill-Moment)
+- Einsatzlicht leuchtet kräftiger um die Lampe (farbiger Kern) und färbt die Umgebung je nach Tageszeit: bei Sonne kaum, in der Dämmerung mehr, nachts voll – kein farbiger Schleier mehr über dem ganzen Bild am Tag
+- Ampel & farbiges Licht zählt nur noch abends/nachts (helle Lampe in dunkler Umgebung) – sonnige Flächen färben nicht mehr ein; einmalig auf 0 (aus) gestellt, kann bei Bedarf wieder hochgedreht werden
+- Messpunkte deutlicher: auf jedem Stern die echten Messpunkte (10 auf den Zacken, 15 in den Kerben) statt eines Rings, die drei Munitions-Felder mit Rahmen (benutztes gelb/grün) und grünen Punkten für jedes weiß gelesene Stück der Zahl, 32 Punkte auf der ganzen Lebensleiste
+- Testanzeige zeigt die Munition in voller Auflösung und welches der drei Munitions-Felder gerade benutzt wird
+- Infotexte zu Testanzeige, Messpunkten und Kampf-FX angepasst
+- Alle neuen Texte in allen 11 Sprachen
+
+[108] 10.12. | Schuss nur noch übers Magazin, Test-Knöpfe wie echte Schüsse, ELS ohne Punkte-Gitter, Hubschrauber-Scheinwerfer, FOV, niedrigere Auflösungen
+- Schuss-Erkennung liest nur noch das Magazin (linke Zahl): ändert sich das Magazin und die Reserve (rechte Zahl) bleibt gleich, war es ein Schuss – Nachladen löst nichts mehr aus
+- Für die Munition zählen nur noch weiße Punkte mit dem schwarzen Rand der Ziffern daneben – Wolken, Himmel oder helle Wände hinter der Anzeige lösen keinen Schuss mehr aus (das waren die zufälligen Auslöser)
+- Test-Knöpfe bei Schuss-Punch, Treffer, Hitmarker und Kill-Moment sind jetzt echte Knöpfe: jeder Klick löst den Effekt einmal aus wie ein Schuss, auch schnell hintereinander
+- Testanzeige mit Beschriftung: Kompass, Sterne, Zustand, Schuss, Treffer, Hit, Kill, Blaulicht, Suchgebiet, Gefecht, Leben, Munition, Feld, Hitmarker
+- Testanzeige und Messpunkte zeigen das Magazin grün und die Reserve blau
+- Einsatzlicht (ELS): kein Punkte-Gitter mehr bei großer Reichweite – das Licht wird in mehreren sauberen Stufen weich gemacht
+- Einsatzlicht: die Stärke macht das Licht weiter und kräftiger, färbt die Umgebung aber nie mehr als bis zu einer festen Grenze – kein roter/blauer Schleier mehr über dem ganzen Bild bei hoher Stärke
+- Einsatzlicht: kräftigerer, farbiger Schein direkt um die Blaulichter, der weich sättigt statt zu überstrahlen
+- „Ampel & farbiges Licht“ entfernt – das Einsatzlicht nimmt nur noch blinkende Blaulichter
+- Suchgebiet-Look neu: statt des Streifens wandert jetzt der weiche Lichtkegel eines Hubschrauber-Scheinwerfers langsam übers Bild und flackert leicht im Rotor-Takt
+- Suchgebiet-Look hat eigene Feinregler: Scheinwerfer (0 = aus), Farbe, Dunkler Rand – und einen Test-Knopf
+- Neu unter Schärfe & Kamera: „FOV“ – engeres Sichtfeld, das Bild wird zur Mitte hin vergrößert (in Prozent, mit Haken)
+- Standardwerte Blaulicht am Rand: Stärke 25, Gleichmäßigkeit 0,35, Tempo 1,20, Reichweite 0,50
+- Zahlenfelder im Fahndungs-Look und bei den Feinreglern der Kampf-FX nehmen jetzt Werte bis 100 an
+- Screenshot- und Aufnahme-Auflösung (Einstellungen und Pfeil in der Leiste): neu 480p, 720p und 900p
+- Alle neuen Texte in allen 11 Sprachen
+
+[109] 10.12. | Testanzeige wie das GTA-HUD, Lebensleiste repariert, farbiger Hitmarker-Rand, Pause beim Vergleich, Zuklappen in den Karten
+- Testanzeige neu aufgebaut wie das GTA-HUD: links Leben, Treffer und Gefecht, in der Mitte Kompass, Zustand, Blaulicht, Suchgebiet und das Fadenkreuz mit Hit und Kill, rechts Sterne, Schuss und Munition
+- Beschriftung der Testanzeige deutlich größer und heller, die drei Spalten sind durch Linien getrennt
+- Lebensleiste repariert: die Leiste wird jetzt zuerst gesucht (sie rutscht, wenn die Ausdauer-Leiste erscheint) und das leere Stück wird sicher erkannt – vorher galt die Leiste oft als voll und änderte sich nicht
+- Bonus-Gesundheit rechts vom Teilstrich wird nur gemessen, wenn es den Teilstrich gibt; die Testanzeige zeigt sie als rechte Hälfte
+- Messpunkte zeigen die Suchlinie der Lebensleiste (türkis = gefunden) und die Punkte an der gefundenen Stelle
+- Hitmarker: weiße, gelbe und rote Kreuze werden jetzt unterschieden
+- Neu beim Hitmarker-Effekt: „Farbiger Rand“ – gelbes Kreuz lässt den Bildrand kurz gelb aufleuchten, beim Kill (rotes Kreuz) wird der Rand rot statt nur dunkel; weißes Kreuz bleibt wie bisher
+- Test-Knopf beim Hitmarker wechselt zwischen weißem und gelbem Kreuz, damit beide Varianten ausprobiert werden können
+- Kampf-FX neu geordnet: Gefechts-Look steht jetzt über dem Schuss-Punch
+- Vergleich: neuer Regler „Pause am Ende“ – beim automatischen Verschieben bleibt die Linie am Rand kurz stehen (0 bis 5 s)
+- Auf-/Zuklappen jetzt direkt in den Karten (Pfeil oben rechts wie bei Bildqualität) für Vice-City-Looks, HUD-Schutz, Fahndungs-Look und Kampf-FX – zugeklappt bleibt die Karte mit Titel und Schalter stehen
+- Alle neuen Texte in allen 11 Sprachen
+
+[110] 10.12. | Lupen in der Testanzeige, ELS ohne Fehl-Leuchten in Bäumen, Bildrate für Aufnahmen, Diagnose-Knopf, Anzeige der Auflösung im Knopf
+- Testanzeige: Lupe auf die Munition – zeigt die echte Zahl aus dem Bild vergrößert, darauf grüne Punkte (Magazin) und blaue (Reserve), so wie sie gelesen werden; darunter weiter das Raster
+- Testanzeige: neue Lupe auf das Fadenkreuz – das Suchfenster vergrößert, Rahmen in der Farbe des erkannten Kreuzes (weiß, gelb, rot), türkises Kreuz = gefundener Punkt
+- Testanzeige: Schrift in ganzen Pixeln, dadurch auch bei 1080p scharf und lesbar
+- Messpunkte: Linien mindestens 1 Pixel breit – das Suchfenster ums Fadenkreuz ist bei 1080p wieder ein ganzes Viereck
+- Lebensanzeige: zeigt den letzten ruhigen Stand – kein Flackern mehr bei wenig Leben, und wenn die Anzeige im Spiel verschwindet, bleibt der letzte Wert stehen statt auf 0 zu fallen
+- Hitmarker: gelbe Kreuze werden sicherer erkannt (auch wenn das Kreuz erst weiß aufblitzt und dann gelb wird) – damit kommt der gelbe Rand
+- Einsatzlicht (ELS): bei Tag zählt ein Licht kaum noch – Himmel zwischen Blättern, sonnige Blüten und Reflexe leuchten nicht mehr rot/blau auf
+- Einsatzlicht: kleine, weit entfernte Blaulichter werden jetzt im vollen Bild gesucht und erkannt
+- Einsatzlicht: helle Flächen wie der Himmel werden nicht mehr eingefärbt, der Schein um die Lampen ist am Tag schwächer, nachts voll
+- Aufnahme-Menü in der Leiste: neue Gruppe „Bildrate“ (Original, 15, 30, 45, 60 fps) für Aufnahmen und Sofortwiederholung
+- Die kleinen Menüs neben Screenshot, Aufnahme und Sofortwiederholung zeigen jetzt die gewählte Einstellung direkt im Knopf (z. B. „1080p · 30 fps“, „1 Minute“) und sind breiter
+- Neuer Knopf „Leistungsdiagnose“ oben im Bereich „Bildrate und Taktung“
+- Bildqualität: die Bereiche (KI-Tools, Bildaufbereitung, Farbe) lassen sich nicht mehr als Ganzes zuklappen; die Karten haben jetzt den Auf-/Zuklapp-Knopf im selben Stil wie im Tab GTA VI
+- Alle neuen Texte in allen 11 Sprachen
+
+[111] 10.12. | Zuklappen in den GTA-Karten repariert, einheitliche Bereiche, Einsatzlicht genauer
+- Auf-/Zuklappen in den Karten (Vice-City-Looks, HUD-Schutz, Fahndungs-Look, Kampf-FX) repariert: die Karte wird zugeklappt auf ihre erste Zeile gekürzt und beim Aufklappen kommen alle Einstellungen sicher zurück
+- Fahr-Look und Kino & Foto haben keinen Bereichs-Pfeil mehr – alle Bereiche im Tab GTA VI sehen gleich aus
+- Einsatzlicht: Rot zählt nur noch ohne Gelbanteil (Fahrbahnlinien, Orange, Haut leuchten nicht mehr), Blau muss deutlich vor Grün liegen
+- Einsatzlicht: ein Licht muss deutlich heller sein als vorher und aus mehreren Bildpunkten bestehen – einzelne helle Punkte (Funken, Kanten, Rauschen) zählen nicht
+- Einsatzlicht: Rot und Blau müssen dicht beieinander aufleuchten (wie auf einem Lichtbalken) – vorher reichte es, irgendwo in der Nähe vieler Streifenwagen zu sein
+
+[112] 10.12. | Geteilte Ansicht in Aufnahmen, Schuss-Erkennung zuverlässiger
+- Geteilte Ansicht (Vergleich) wird jetzt auch in Aufnahmen und in die Sofortwiederholung gezeichnet – gleiche Linie, gleicher Winkel und gleiche pinke Trennlinie wie im Fenster, auch beim automatischen Verschieben
+- Schuss-Erkennung: der schwarze Rand der Munitionsziffern wird jetzt entlang der Ziffer gesucht statt genau 4 Pixel daneben – bei 1080p werden die Ziffern fast doppelt so gut erkannt
+- Schuss-Erkennung: schon eine kleinere Änderung der Magazinzahl zählt als Schuss (z. B. 3 → 2 oder 2 → 1 wurden vorher öfter übersehen)
+
+[113] 10.12. | Blutspritzer, Geld-Anzeige löst keinen Schuss mehr aus, Vergleich im Kreis drehen
+- Treffer-Effekt: neuer Feinregler „Blutspritzer“ – bei jedem Treffer spritzt Blut an den Bildrand und verblasst in ein paar Sekunden
+- Blutspritzer: je weniger Leben (ab etwa der Hälfte), desto mehr Blut – bei wenig Leben bleibt es am Rand stehen
+- Blutspritzer lassen sich mit dem Test-Knopf „Treffer“ ausprobieren
+- Schuss-Erkennung: die Geld-Anzeige oben rechts ($ …) löst keinen Schuss-Punch mehr aus – auch nicht, wenn sie hinein- oder hinausfährt
+- Geteilte Ansicht: neuer Schalter „Im Kreis drehen“ – die Trennlinie dreht sich beim automatischen Verschieben rundherum (360°) um die Bildmitte
+- Beim Drehen gilt die „Pause am Ende“ bei jeder Vierteldrehung (senkrecht, waagerecht)
+- „Automatisch verschieben“ rastet ein bei 0,5 / 1 / 2 / 3 / 5
+- „Pause am Ende“ rastet ein bei 0,5 / 1 / 2 / 3 Sekunden
+- Alle neuen Texte in allen 11 Sprachen
+
+[114] 10.12. | Beschriftung in der geteilten Ansicht
+- Geteilte Ansicht: neue Auswahl „Beschriftung im Bild“ – Aus, Vorher/Nachher, Before/After oder Original/Veyra
+- Das Original steht in der Ecke, das Bearbeitete gleich neben der Trennlinie und wandert mit der Linie mit (auch beim automatischen Verschieben und Drehen)
+- Linie eher senkrecht: beide Beschriftungen unten; eher waagerecht: beide links
+- Die Beschriftung ist auch in Aufnahmen und in der Sofortwiederholung zu sehen
+- Alle neuen Texte in allen 11 Sprachen
+
+[115] 10.12. | Beschriftung als Schalter, fährt mit aus dem Bild
+- Beschriftung im Bild ist jetzt ein einfacher Schalter: Programm auf Deutsch zeigt „Vorher“ und „Nachher“, alle anderen Sprachen „Before“ und „After“
+- Die Beschriftung bleibt immer auf ihrer Seite der Trennlinie: kommt die Linie an den Bildrand, fährt die Beschriftung mit aus dem Bild hinaus statt über die Linie zu rutschen
+- Das gilt für beide Beschriftungen und auch in Aufnahmen und der Sofortwiederholung
+
+[116] 10.12. | Endlosschleife beim Drehen behoben, Blutspritzer schneller
+- Vergleich „Im Kreis drehen“: beim Ein- und Ausschalten gab es eine Endlosschleife in der Oberfläche (im Log als „Binding loop“) – behoben
+- Blutspritzer: Stellen weit weg von einem Spritzer werden übersprungen – deutlich weniger Rechenarbeit, das Aussehen bleibt gleich
+
+[117] 10.12. | HUD-Erkennung schneller
+- Erkennung von Sternen, Kompass, Munition, Lebensleiste und Hitmarker: alle Bildabfragen laufen jetzt verteilt auf 128 Threads statt nacheinander auf einem
+- Munition: Unterschiede und Spalten werden nicht mehr Punkt für Punkt (952) gezählt, sondern ganze Zeilen auf einmal
+- Die Erkennung selbst ist unverändert (gleiche Punkte, gleiche Regeln) – nur weniger Wartezeit für die Grafikkarte
+
+[118] 10.12. | GitHub: fertiges Programm für Endnutzer
+- „03 - GITHUB VORBEREITEN“ packt jetzt zusätzlich das fertige Programm als „Veyra City 2.2.5 - Windows.zip“ für ein GitHub-Release
+- Im Paket fehlen deine persönlichen Daten: logs, runtime_local (Einstellungen, Caches) und die Sperrdatei
+- Das Paket wird nur erstellt, wenn die Installation auf dem neuesten Stand ist – sonst ein Hinweis, erst „01 - BAUEN“ laufen zu lassen
+- Die ANLEITUNG.txt erklärt jetzt auch die Release-Schritte (Tag, Titel, Zip anhängen)

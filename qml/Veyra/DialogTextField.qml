@@ -34,6 +34,22 @@ Rectangle {
         onEditingFinished: parent.edited(text)
         onTextEdited: parent.typed(text)
     }
+    // Veyra City: ein Klick irgendwo außerhalb des Feldes beendet die Eingabe (wie bei den
+    // Zahlenfeldern der Regler) - danach gehen Tastenkürzel wie V sofort wieder.
+    // Kein Loader: der Handler darf nicht gelöscht werden, während er gerade den Fokus abgibt.
+    TapHandler {
+        parent: field.Window.window ? field.Window.window.contentItem : field
+        enabled: field.activeFocus
+        gesturePolicy: TapHandler.DragThreshold
+        onPressedChanged: if (pressed && field.activeFocus) {
+            const p = field.mapFromItem(parent, point.position.x, point.position.y)
+            if (field.contains(p)) return
+            // Nur abgeben, solange das Feld den Fokus noch hat: klickt man direkt in ein
+            // anderes Eingabefeld, behält dieses seinen Fokus.
+            field.focus = false
+            if (field.Window.window) field.Window.window.contentItem.forceActiveFocus()
+        }
+    }
     Text {
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left

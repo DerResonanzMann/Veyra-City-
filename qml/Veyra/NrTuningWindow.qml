@@ -419,7 +419,7 @@ Window {
                     implicitHeight: scardCol.implicitHeight + 24
                     radius: Theme.rCard
                     color: Theme.card
-                    border.width: 1
+                    border.width: Theme.boxBorder
                     border.color: Theme.stroke
                     ColumnLayout {
                         id: scardCol
@@ -771,7 +771,7 @@ Window {
                                     implicitHeight: summaryCol.implicitHeight + 20
                                     radius: Theme.rCard
                                     color: Theme.card
-                                    border.width: 1
+                                    border.width: Theme.boxBorder
                                     border.color: Theme.stroke
                                     ColumnLayout {
                                         id: summaryCol
@@ -857,7 +857,7 @@ Window {
                                             implicitHeight: 416
                                             radius: Theme.rCard
                                             color: Theme.card
-                                            border.width: 1
+                                            border.width: Theme.boxBorder
                                             border.color: Theme.stroke
 
                                             ColumnLayout {
@@ -921,7 +921,7 @@ Window {
                                                         anchors.fill: parent
                                                         radius: Theme.rCtl
                                                         color: Theme.card2
-                                                        border.width: 1
+                                                        border.width: Theme.boxBorder
                                                         border.color: Theme.stroke2
                                                         clip: true
 
@@ -1501,7 +1501,7 @@ Window {
                                             implicitHeight: neuralTopCol.implicitHeight + 22
                                             radius: Theme.rCard
                                             color: Theme.card
-                                            border.width: 1
+                                            border.width: Theme.boxBorder
                                             border.color: Theme.stroke
                                             ColumnLayout {
                                                 id: neuralTopCol

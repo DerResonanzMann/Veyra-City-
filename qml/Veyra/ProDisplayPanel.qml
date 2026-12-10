@@ -12,7 +12,9 @@ ColumnLayout {
     spacing: 6
     VGroup {
         ProPresentationRows { }
+        // Veyra City: Vergleich und "V gedrückt halten" stehen jetzt im GTA-VI-Tab (Look-Steuerung).
         VRow {
+            visible: false
             label: qsTr("原画 / 增强对比")
             hint: (veyra.compareMode === 2 ? qsTr("在画面上按住左键拖动分割线：左边原画、右边增强。") : "") + (veyra.compareMode !== 0 ? qsTr("对比时补帧暂停，关闭对比后恢复") : "")
             VSeg {
@@ -25,7 +27,7 @@ ColumnLayout {
         VRow {
             label: qsTr("对照底图")
             hint: qsTr("低延迟 NR 先行时，“增强前底图”是原图缩放，不是独立超分对照")
-            visible: veyra.compareMode !== 0
+            visible: false
             VSeg {
                 objectName: "display-compare-base"
                 options: [{ id: "0", label: qsTr("输入原画") }, { id: "1", label: qsTr("增强前底图") }]
@@ -34,6 +36,7 @@ ColumnLayout {
             }
         }
         VRow {
+            visible: false
             label: qsTr("按住 V 查看原画")
             hint: qsTr("按键可在 设置 → 快捷键 里改")
             VSwitch {
@@ -228,7 +231,7 @@ ColumnLayout {
                             hue: "#F5C84B"
                             Layout.topMargin: 8
                             enabledSwitch: false
-                            open: true
+                            open: false   // Veyra City: start collapsed
                             title: qsTr("曲线图、读数与提示")
                             summary: qsTr("2 项")
                     // GPU 抽样统计：本卡可见且输出曲线生效时至多每秒 4 次。
@@ -327,7 +330,7 @@ ColumnLayout {
                         hue: "#A78BFA"
                         Layout.topMargin: 8
                         enabledSwitch: false
-                        open: true
+                        open: false   // Veyra City: start collapsed
                         title: qsTr("一键选档")
                         summary: qsTr("4 项")
                     // 选档方式（自定义）：整档预设 / 自由组合。两套写的是同一条曲线，
@@ -558,7 +561,7 @@ ColumnLayout {
                                 hue: "#4F7BFF"
                                 Layout.topMargin: 8
                                 enabledSwitch: false
-                                open: true
+                                open: false   // Veyra City: start collapsed
                                 title: qsTr("基础设置")
                                 summary: qsTr("5 项")
                     VRow {
@@ -925,12 +928,12 @@ ColumnLayout {
         VRow {
             label: qsTr("真实上屏帧率")
             hint: veyra.scanoutFpsHint
-            value: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(2) : "—"
+            value: veyra.scanoutFpsKnown ? (veyra.scanoutEstimated ? "≈ " : "") + veyra.scanoutFps.toFixed(2) : "—"
         }
         VRow {
             label: qsTr("1% low")
             hint: veyra.scanoutLowFpsHint
-            value: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(2) : "—"
+            value: veyra.scanoutLowFpsKnown ? (veyra.scanoutEstimated ? "≈ " : "") + veyra.scanoutLowFps.toFixed(2) : "—"
         }
         VRow {
             visible: veyra.scanoutStatsActive

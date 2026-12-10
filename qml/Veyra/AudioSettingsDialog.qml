@@ -30,7 +30,7 @@ DialogLayer {
                 implicitHeight: 52
                 radius: 12
                 color: Theme.card2
-                border.width: 1
+                border.width: Theme.boxBorder
                 border.color: veyra.selectedAudioTrack === modelData.index ? Theme.accent : Theme.stroke
                 RowLayout {
                     anchors.fill: parent
@@ -77,6 +77,7 @@ DialogLayer {
             VSlider {
                 implicitWidth: 170
                 from: 0; to: veyra.maximumVolume; value: veyra.volume; inputScale: 100
+                detent: 1   // Veyra City: Strich am Standardwert
                 defaultValue: 1
                 onMoved: veyra.volume = value
             }
@@ -135,6 +136,7 @@ DialogLayer {
                 implicitWidth: 170
                 center: true
                 from: -250; to: 250; value: veyra.audioOffsetMs; enabledControl: veyra.audioSyncMode === 1
+                detent: 0   // Veyra City: Strich am Standardwert
                 onMoved: veyra.audioOffsetMs = Math.round(value / 10) * 10
             }
         }

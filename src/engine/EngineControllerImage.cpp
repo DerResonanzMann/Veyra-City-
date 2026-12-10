@@ -1,3 +1,4 @@
+#include <cmath>
 #include "veyra/engine/EngineController.h"
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/TiledImageProcessor.h"
@@ -158,7 +159,18 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
                 auto* dst=frame->data[0]+size_t(y)*frame->linesize[0]+size_t(x)*4;
                 if(u<0||u>=1||v<0||v>=1){dst[0]=dst[1]=dst[2]=0;dst[3]=255;continue;}
                 const uint32_t sx=std::min(original.width-1,uint32_t(u*original.width)),sy=std::min(original.height-1,uint32_t(v*original.height));
-                const bool reference=comparison==1||(comparison==2&&u<split);
+                // Veyra City: Teilen mit beliebig gedrehter Linie (Bits 8..19 = Zehntelgrad + 1) - gleiche Rechnung
+                // wie im VideoPresenter (0 Grad = links Original, 90 = oben Original).
+                bool reference=comparison==1;
+                if((comparison&15)==2){
+                    const int code=(comparison>>8)&4095;
+                    const double a=(code?code-1:0)*0.1*0.0174532925199;
+                    const double ca=std::cos(a),sa=std::sin(a);
+                    // Im Bild gerechnet (0..1): 45/135 Grad = genau von Ecke zu Ecke.
+                    const double off=(double(split)-.5)*(std::abs(ca)+std::abs(sa));
+                    const double pu=.5+off*ca,pv=.5+off*sa;
+                    reference=((u-pu)*ca+(v-pv)*sa)<0;
+                }
                 const auto& image=reference?original:enhanced;
                 memcpy(dst,image.pixels.data()+(size_t(sy)*image.width+sx)*4,4);
             }

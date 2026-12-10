@@ -45,6 +45,20 @@ var translations = {
         "brightness": "Background brightness",
         "images": "Images"
     },
+    "de": {
+        "title": "Seitenhintergrund",
+        "black": "Schwarz",
+        "builtin": "Integriert",
+        "custom": "Eigenes Bild",
+        "slideshow": "Diashow",
+        "interval": "Beide Seiten wechseln alle 20 Sekunden zu zuf\u00e4lligen Bildern.",
+        "preview": "Vorschau links/rechts",
+        "select": "Vorschau anklicken, um das Bild f\u00fcr diese Seite zu w\u00e4hlen.",
+        "left": "Links",
+        "right": "Rechts",
+        "brightness": "Helligkeit des Hintergrundbilds",
+        "images": "Bilder"
+    },
     "ko": {
         "title": "측면 배경",
         "black": "검정",

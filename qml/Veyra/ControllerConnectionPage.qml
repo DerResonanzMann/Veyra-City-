@@ -451,7 +451,7 @@ ColumnLayout {
             implicitHeight: pairing.implicitHeight + 24
             radius: Theme.rCard
             color: Theme.card2
-            border.width: 1
+            border.width: Theme.boxBorder
             border.color: Theme.stroke2
 
             ColumnLayout {

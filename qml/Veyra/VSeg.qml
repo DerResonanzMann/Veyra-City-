@@ -12,9 +12,10 @@ Rectangle {
     implicitWidth: segRow.implicitWidth + 6
     implicitHeight: 30
     radius: Theme.rCtl
-    color: Theme.tint(0.05)
+    // Veyra City: klar als Auswahl erkennbar (dunklere Mulde, sichtbarer Rand).
+    color: Theme.light ? Theme.tint(0.06) : Qt.rgba(0, 0, 0, 0.28)
     border.width: 1
-    border.color: Theme.stroke
+    border.color: Theme.stroke2
 
     readonly property int currentIndex: {
         for (var i = 0; i < options.length; ++i)
@@ -39,14 +40,14 @@ Rectangle {
         width: seg.currentItem ? seg.currentItem.width : 0
         height: 24
         radius: 7
-        color: Theme.light ? Theme.card : Theme.card3
+        color: Theme.light ? Theme.card : Qt.tint(Theme.card3, Theme.accentSoft)
         Behavior on x { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         Behavior on width { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         // The drop shadow below is not drawn with software rendering (the
         // default), and card3 alone is 1.02:1 against the group: an outline
         // keeps the chosen option visible either way.
         border.width: 1
-        border.color: Theme.light ? Theme.stroke : Theme.stroke2
+        border.color: Theme.accent   // Veyra City: gewählte Option in der Akzentfarbe umrandet
         // box-shadow 0 1px 0 rgba(255,255,255,.06) inset: the lit top edge.
         Rectangle {
             visible: !Theme.light
@@ -87,6 +88,14 @@ Rectangle {
                 opacity: enabled ? 1 : 0.4
                 implicitWidth: segContent.implicitWidth + 20
                 implicitHeight: 24
+                // Veyra City: Hover-Fläche, damit man sieht, dass man klicken kann.
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 7
+                    color: Theme.tint(0.08)
+                    opacity: segHover.hovered && seg.current !== modelData.id ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.d(150) } }
+                }
                 // { id, label, icon? }: the design's 列表 / 节点 toggle carries icons.
                 Row {
                     id: segContent
@@ -107,10 +116,10 @@ Rectangle {
                         Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
-                        font.weight: Font.Medium
+                        font.weight: seg.current === modelData.id ? Font.DemiBold : Font.Medium
                     }
                 }
-                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                HoverHandler { id: segHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { enabled: parent.enabled; gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: seg.picked(modelData.id) }
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.label

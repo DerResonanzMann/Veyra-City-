@@ -18,15 +18,46 @@ QtObject {
     readonly property bool classic: !light && !dusk
     readonly property bool dark: !light
 
+    // --- Veyra City (custom build) -----------------------------------------
+    // GTA VI colours for accent, box fill and box border; the background picture
+    // behind the whole interface and how see-through the boxes are.
+    readonly property var cityRgb: ({ pink: [0.886,0.333,0.612], sunset: [0.953,0.604,0.322], lavender: [0.643,0.498,0.847], ocean: [0.31,0.702,0.784], peach: [0.969,0.718,0.608], orange: [1.0,0.541,0.239], white: [0.953,0.953,0.961] })
+    // Two layers, set apart: the large panels (settings page, navigation, side panel)
+    // and the text boxes inside them (groups of rows, selected items).
+    property string panelColorName: "default"   // tint of the large panels ("default" = palette grey)
+    property real panelAlpha: 1.0               // 1 = solid, lower = background shows through
+    property string boxColorName: "default"     // tint of the text boxes
+    property real boxAlpha: 1.0
+    property string borderColorName: "default"  // colour of all borders
+    property int boxBorder: 1                   // thickness of the borders of panels, boxes and the top bar
+    property bool cityBackground: true          // the GTA picture behind the interface
+    property real cityDim: 0.35                 // how much the picture is darkened
+    // The colour behind an id, as the accent swatch shows it: orange and white follow
+    // the palette (dusk: the sunset pink, light: amber / graphite).
+    function cityTint(name) {
+        if (name === "orange") return light ? [0.898, 0.404, 0.090] : dusk ? [0.949, 0.529, 0.655] : cityRgb.orange
+        if (name === "white") return light ? [0.102, 0.118, 0.157] : dusk ? [1.0, 0.965, 0.984] : cityRgb.white
+        return cityRgb[name]
+    }
+    function citySurface(base, strength, colourName, alpha) {
+        let c = Qt.lighter(base, 1.0)   // a colour object (r, g, b) from the hex string
+        const t = cityTint(colourName)
+        if (t) c = Qt.tint(base, Qt.rgba(t[0], t[1], t[2], strength))
+        return Qt.rgba(c.r, c.g, c.b, alpha)
+    }
+
     // --- surfaces (app.css .vy) -------------------------------------------
-    readonly property color card: light ? "#FFFFFF" : dusk ? "#161425" : "#131317"
-    readonly property color card2: light ? "#F3F5F9" : dusk ? "#1C192C" : "#19191E"
-    readonly property color card3: light ? "#E5E9F0" : dusk ? "#262238" : "#24242A"
+    readonly property color card: citySurface(light ? "#FFFFFF" : dusk ? "#161425" : "#131317", 0.16, panelColorName, panelAlpha)
+    readonly property color card2: citySurface(light ? "#F3F5F9" : dusk ? "#1C192C" : "#19191E", 0.2, boxColorName, boxAlpha)
+    readonly property color card3: citySurface(light ? "#E5E9F0" : dusk ? "#262238" : "#24242A", 0.26, boxColorName, Math.min(1, boxAlpha + 0.15))
     readonly property color popover: light ? "#FFFFFF" : dusk ? "#1D1A2D" : "#1B1B20"
     readonly property color dialog: light ? "#FAFBFD" : dusk ? "#171526" : "#141418"
-    readonly property color stroke: light ? Qt.rgba(0.059, 0.090, 0.165, 0.09)
+    readonly property var borderRgb: cityTint(borderColorName)
+    readonly property color stroke: borderRgb ? Qt.rgba(borderRgb[0], borderRgb[1], borderRgb[2], 0.45)
+                                  : light ? Qt.rgba(0.059, 0.090, 0.165, 0.09)
                                   : dusk ? Qt.rgba(0.88, 0.84, 1, 0.09) : Qt.rgba(1, 1, 1, 0.07)
-    readonly property color stroke2: light ? Qt.rgba(0.059, 0.090, 0.165, 0.15)
+    readonly property color stroke2: borderRgb ? Qt.rgba(borderRgb[0], borderRgb[1], borderRgb[2], 0.7)
+                                   : light ? Qt.rgba(0.059, 0.090, 0.165, 0.15)
                                    : dusk ? Qt.rgba(0.88, 0.84, 1, 0.16) : Qt.rgba(1, 1, 1, 0.13)
     // The app background: a radial gradient in the prototype, approximated here
     // with the three stops it interpolates between.
@@ -58,7 +89,8 @@ QtObject {
     }
 
     // --- top dock & floating playback bar tokens ----------------------------
-    readonly property color dockBg: light ? "#FCFDFF" : shade(0, 0, 0)
+    // Veyra City: the top bar looks like the text boxes (colour and transparency).
+    readonly property color dockBg: citySurface(light ? "#F3F5F9" : dusk ? "#1C192C" : "#19191E", 0.2, boxColorName, boxAlpha)
     readonly property color dockBorder: light ? "#D7DEE9" : Qt.rgba(1, 1, 1, 0.1)
     readonly property color dockInd: light ? "#E4E8F1" : shade(38, 38, 45)
     readonly property color dockHover: light ? Qt.rgba(0.059, 0.090, 0.165, 0.07) : shade(26, 26, 31)
@@ -96,19 +128,21 @@ QtObject {
     // "white" (monochrome glow in dark; refined graphite ink in light).
     property string accentName: "orange"
     readonly property bool accentWhite: accentName === "white"
-    readonly property color accent: accentWhite ? (light ? "#1A1E28" : dusk ? "#FFF6FB" : "#F3F3F5")
+    // Veyra City: the five GTA VI colours (pink, sunset, lavender, ocean, peach).
+    readonly property var accentCity: accentName !== "orange" && accentName !== "white" ? cityRgb[accentName] : undefined
+    readonly property color accent: accentCity ? Qt.rgba(accentCity[0], accentCity[1], accentCity[2], 1) : accentWhite ? (light ? "#1A1E28" : dusk ? "#FFF6FB" : "#F3F3F5")
                                   : (light ? "#E56717" : dusk ? "#F287A7" : "#FF8A3D")
-    readonly property color accentInk: accentWhite ? (light ? "#FFFFFF" : dusk ? "#1E0B1A" : "#0B0B0E")
+    readonly property color accentInk: accentCity ? "#1A0D14" : accentWhite ? (light ? "#FFFFFF" : dusk ? "#1E0B1A" : "#0B0B0E")
                                      : (light ? "#FFFFFF" : dusk ? "#2A0B1E" : "#1B0E04")
-    readonly property color accentSoft: accentWhite ? (light ? Qt.rgba(0.102, 0.118, 0.157, 0.10) : Qt.rgba(1, 1, 1, 0.1))
+    readonly property color accentSoft: accentCity ? Qt.rgba(accentCity[0], accentCity[1], accentCity[2], 0.15) : accentWhite ? (light ? Qt.rgba(0.102, 0.118, 0.157, 0.10) : Qt.rgba(1, 1, 1, 0.1))
                                       : light ? Qt.rgba(0.898, 0.404, 0.090, 0.12)
                                       : dusk ? Qt.rgba(0.949, 0.529, 0.655, 0.15) : Qt.rgba(1, 0.541, 0.239, 0.14)
-    readonly property color accentGlow: accentWhite ? (light ? Qt.rgba(0.102, 0.118, 0.157, 0.24) : dusk ? Qt.rgba(0.96, 0.62, 0.82, 0.42) : Qt.rgba(1, 1, 1, 0.35))
+    readonly property color accentGlow: accentCity ? Qt.rgba(accentCity[0], accentCity[1], accentCity[2], 0.36) : accentWhite ? (light ? Qt.rgba(0.102, 0.118, 0.157, 0.24) : dusk ? Qt.rgba(0.96, 0.62, 0.82, 0.42) : Qt.rgba(1, 1, 1, 0.35))
                                       : light ? Qt.rgba(0.898, 0.404, 0.090, 0.30)
                                       : dusk ? Qt.rgba(0.949, 0.529, 0.655, 0.38) : Qt.rgba(1, 0.541, 0.239, 0.35)
     // The sunset accent fills as a gradient (VAccentFill.qml): peach -> pink,
     // on to lilac along the seek bars.
-    readonly property bool accentGradient: dusk && !accentWhite
+    readonly property bool accentGradient: dusk && accentName === "orange"
     readonly property color accentFrom: "#F0B17B"
     readonly property color accentTo: "#EF6FA3"
     readonly property color accentFar: "#BB96F3"
