@@ -306,7 +306,11 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     const uint testBits = uint(max(tests, 0.0) + 0.5);
     float4 k15 = state[uint2(15, 0)];
     if (reset > 0.5 || !all(isfinite(k15))) k15 = 0.0;
-    const float clockBefore = k15.x, clockAfter = k15.x + dt;
+    // Veyra City [133]: Uhr = ganze Sekunden (w, 0..2047) + Bruchteil (x, 0..1). Der Zustand ist FP16 - eine
+    // einzige Sekundenzahl blieb ab gut einer Minute stehen (dt kleiner als die halbe Stufe), dann stand auch
+    // der Suchscheinwerfer still.
+    float clockFrac = k15.x + dt, clockWhole = k15.w;
+    if (clockFrac >= 1.0) { clockFrac -= 1.0; clockWhole = clockWhole + 1.0 >= 2048.0 ? 0.0 : clockWhole + 1.0; }
 
     // Kompassleiste: Spalten aus der verteilten Runde zusammenzählen.
     float redHits = 0.0, blueHits = 0.0, samples = 0.0;
@@ -462,6 +466,10 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     for (uint dw = 0; dw < kAmmoWords; ++dw) diffW[dw] = cur[dw] ^ sigW[dw];
     const uint dRes = countColumns(diffW, resLo, kAmmoX);
     const uint dMag = countColumns(diffW, magLo, resLo);
+    // Veyra City [149]: Änderung gegenüber dem letzten Bild, getrennt nach Magazin und Reserve.
+    uint stepW[30];
+    for (uint sw = 0; sw < kAmmoWords; ++sw) stepW[sw] = cur[sw] ^ prevW[sw];
+    const uint pMag = countColumns(stepW, magLo, resLo), pRes = countColumns(stepW, resLo, kAmmoX);
     // Geld-Anzeige ($ 29,925 oben rechts): die Zahl reicht bis an den linken Rand des Feldes - die Munition
     // ist rechts verankert und kommt dort nie hin. Solange die Geld-Anzeige da ist und 0,6 s danach (sie
     // fährt hinaus) zählt nichts als Schuss.
@@ -475,10 +483,19 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     // Ruhig = höchstens 2 Punkte anders als im letzten Bild. Dann: das Magazin mindestens 5 Punkte anders als
     // beim letzten ruhigen Stand und die Reserve gleich (höchstens 3 Punkte) -> Schuss. Jeder ruhige Stand wird
     // gemerkt - langsame Änderungen sammeln sich so nicht zu einem falschen Schuss.
+    // Veyra City [149]: zuverlässiger bei Einzel- und Dauerfeuer:
+    // - "ruhig" darf bis zu 4 Punkte Rauschen haben (Aufnahme-Rauschen ließ ruhige Bilder sonst ausfallen),
+    // - springt das Magazin direkt von einem Bild zum nächsten (Reserve gleich), zählt der Schuss sofort -
+    //   bei Dauerfeuer gibt es zwischen den Schüssen oft kein ruhiges Bild,
+    // - höchstens ein Schuss alle 0,07 s, damit ein Ziffernwechsel über zwei Bilder nicht doppelt zählt.
     bool shot = false, takeSig = false;
-    if (ammoShown && prevValid && dPrev <= 2u) {
+    const bool shotReady = k9.x > 0.07;
+    if (ammoShown && prevValid && dPrev <= 4u) {
         takeSig = true;
-        if (sigValid && dMag >= 5u && dRes <= 3u) shot = true;
+        if (sigValid && dMag >= 5u && dRes <= 3u && shotReady) shot = true;
+    } else if (ammoShown && prevValid && sigValid && pMag >= 5u && pRes <= 3u && dMag >= 5u && dRes <= 3u && shotReady) {
+        shot = true;
+        takeSig = true;
     }
     for (uint w2 = 0; w2 < kAmmoWords; ++w2) {
         const uint v = cur[w2];
@@ -580,7 +597,8 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     }
     if (abs(hitCount - k80.y) > 0.5) k10.w = 0.0;   // Test-Knopf: Treffer
     state[uint2(80, 0)] = float4(shotCount, hitCount, markerCount, killCount);
-    k15.x = clockAfter >= 600.0 ? 0.0 : clockAfter;
+    k15.x = saturate(clockFrac);
+    k15.w = clockWhole;
     k15.y = float(testBits);
     k15.z = heat ? 1.0 : 0.0;
     state[uint2(15, 0)] = k15;

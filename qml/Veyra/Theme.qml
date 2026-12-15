@@ -90,6 +90,15 @@ QtObject {
 
     // --- top dock & floating playback bar tokens ----------------------------
     // Veyra City: the top bar looks like the text boxes (colour and transparency).
+    // Veyra City [155]: ein gemeinsamer Stil für Dock, Aufnahme-Leiste (Vollbild) und Wiedergabe-Leiste:
+    // die Panel-Farbe deckend auf dunklem Grund (so wie die Aufnahme-Leiste über dem Video aussah) und der
+    // Rahmen in der Rahmenfarbe, ebenfalls deckend - damit sie überall gleich aussehen, egal was dahinter liegt.
+    readonly property real barGround: light ? 0.96 : 0.035
+    readonly property color barSolid: Qt.rgba(card.r * card.a + barGround * (1 - card.a), card.g * card.a + barGround * (1 - card.a),
+                                              card.b * card.a + (barGround + 0.01) * (1 - card.a), 1)
+    readonly property color barLine: Qt.rgba(stroke.r * stroke.a + barSolid.r * (1 - stroke.a), stroke.g * stroke.a + barSolid.g * (1 - stroke.a),
+                                             stroke.b * stroke.a + barSolid.b * (1 - stroke.a), 1)
+    readonly property int barRadius: 14
     readonly property color dockBg: citySurface(light ? "#F3F5F9" : dusk ? "#1C192C" : "#19191E", 0.2, boxColorName, boxAlpha)
     readonly property color dockBorder: light ? "#D7DEE9" : Qt.rgba(1, 1, 1, 0.1)
     readonly property color dockInd: light ? "#E4E8F1" : shade(38, 38, 45)

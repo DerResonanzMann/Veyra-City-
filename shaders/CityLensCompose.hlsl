@@ -14,7 +14,9 @@ cbuffer Params : register(b0) {
     float combatGrain; float hitRed; float hitDesat; float hitBlur;                     // Treffer-Effekt einzeln
     float hitChroma; float markerKick; float killDesat; float killVignette;             // Hitmarker-Effekt einzeln
     float markerZoom; float fovZoom; float searchSpot; float searchGrade;              // FOV (Prozent), Suchgebiet einzeln
-    float searchVignette; float markerTint; float hitBlood; float pad2;               // markerTint: Rand gelb/rot statt dunkel; hitBlood: Blutspritzer
+    float searchVignette; float markerTint; float hitBlood; float inkAmount;              // markerTint: Rand gelb/rot statt dunkel; hitBlood: Blutspritzer
+    float inkWidth; float inkThreshold; float inkTint; float paintAmount;                  // Veyra City [147]: Comic - Konturen und gemalte Flächen
+    float paintSize; float posterAmount; float posterLevels; float posterSoft;               // und Farbstufen
 };
 Texture2D<float4> source : register(t0);
 Texture2D<float4> light : register(t1);
@@ -28,6 +30,64 @@ SamplerState pointClamp : register(s0);
 SamplerState linearClamp : register(s1);
 
 float luma(float3 c) { return dot(max(c, 0.0), float3(0.2126, 0.7152, 0.0722)); }
+
+// Veyra City [147]: Comic (GTA-Artwork-Stil). Alle Abstände in Pixeln bei 1080p, mitskaliert.
+// Helligkeit für Kanten und Stufen wahrnehmungsnah (Wurzel), damit dunkle und helle Bereiche gleich reagieren.
+float comicLuma(float2 suv) { return sqrt(luma(source.SampleLevel(linearClamp, suv, 0).rgb * workingToScene)); }
+
+// Gemalte Flächen [149]: kantenerhaltender Weichzeichner (bilateral, 5 x 5 Abtastungen) - ähnliche Helligkeit
+// wird zu glatten Flächen verrieben, Kanten mit großem Helligkeitssprung bleiben. Vorher (Kuwahara mit wenigen
+// Abtastungen) entstanden bei größeren Pinseln eckige Flecken. Über 1 wird der Pinsel größer.
+float3 comicPaint(float2 suv, float3 c) {
+    const float sp = 1.5 * paintSize * max(1.0, paintAmount) * float(height) / 1080.0;
+    const float2 texel = sp / float2(width, height);
+    const float lc = sqrt(luma(c * workingToScene));
+    float3 acc = 0.0;
+    float weights = 0.0;
+    [unroll] for (int y = -2; y <= 2; ++y) {
+        [unroll] for (int x = -2; x <= 2; ++x) {
+            const float3 s = source.SampleLevel(linearClamp, suv + float2(x, y) * texel, 0).rgb;
+            const float dl = sqrt(luma(s * workingToScene)) - lc;
+            const float w = exp(-float(x * x + y * y) / 4.5) * exp(-dl * dl / (2.0 * 0.06 * 0.06));
+            acc += s * w;
+            weights += w;
+        }
+    }
+    return lerp(c, acc / max(weights, 1e-6), saturate(paintAmount));
+}
+
+// Farbstufen: die Helligkeit springt in wenigen Stufen (Cel-Shading), die Farbe bleibt.
+float3 comicPoster(float3 c) {
+    const float l = luma(c * workingToScene);
+    const float lp = sqrt(l);
+    const float x = lp * posterLevels;
+    const float w = max(posterSoft, 0.02);
+    const float q = (floor(x) + smoothstep(0.5 - 0.5 * w, 0.5 + 0.5 * w, frac(x))) / posterLevels;
+    const float ratio = clamp((q * q + 1e-4) / (l + 1e-4), 0.0, 4.0);
+    return lerp(c, c * ratio, min(posterAmount, 2.0));
+}
+
+// Konturen [149]: Differenz zweier Weichzeichnungen (DoG) statt Sobel - Linien an echten Kanten, auf der
+// dunklen Seite, ohne die schwarzen Punkte auf Rauschen und feiner Textur. Schwelle = wie deutlich eine Kante
+// sein muss; Farbton 0 = schwarz, 1 = dunkle Farbe des Bilds; über 1 werden es mehr und kräftigere Linien.
+float comicBlur(float2 suv, float2 d) {
+    float acc = 0.0;
+    [unroll] for (int y = -1; y <= 1; ++y) {
+        [unroll] for (int x = -1; x <= 1; ++x) {
+            const float w = (x == 0 ? 0.5 : 0.25) * (y == 0 ? 0.5 : 0.25);
+            acc += w * comicLuma(suv + float2(x, y) * d);
+        }
+    }
+    return acc;
+}
+float3 comicInk(float2 suv, float3 c) {
+    const float2 d = inkWidth * float(height) / 1080.0 / float2(width, height);
+    const float dog = comicBlur(suv, d) - comicBlur(suv, 2.0 * d);
+    const float th = max(inkThreshold, 0.001);
+    const float stroke = saturate(smoothstep(th, 2.0 * th, -dog) * inkAmount);
+    const float3 tint = lerp(float3(0.0, 0.0, 0.0), c * 0.28, saturate(inkTint));
+    return lerp(c, tint, stroke);
+}
 
 float random(uint2 p, uint seed) {
     uint h = p.x * 1973u + p.y * 9277u + seed * 26699u;
@@ -440,6 +500,10 @@ void main(uint3 id : SV_DispatchThreadID) {
                           + source.SampleLevel(linearClamp, suv + float2(o.x, -o.y), 0).rgb + source.SampleLevel(linearClamp, suv - float2(o.x, -o.y), 0).rgb);
         c = lerp(c, blur, saturate(0.6 * hit));
     }
+    // Veyra City [147]: Comic - zuerst gemalte Flächen, dann Farbstufen, zuletzt die Konturen darüber.
+    if (paintAmount > 0.0) c = comicPaint(suv, c);
+    if (posterAmount > 0.0) c = comicPoster(c);
+    if (inkAmount > 0.0) c = comicInk(suv, c);
     c *= workingToScene;
     if (lightOn > 0.0) c += light.SampleLevel(linearClamp, uv, 0).rgb;
     if (els > 0.0) {
@@ -546,12 +610,21 @@ void main(uint3 id : SV_DispatchThreadID) {
             const float breathe = 0.5 + 0.5 * sin(6.2831853 * amt.w);
             g *= 1.0 - saturate((0.22 + 0.12 * breathe) * searchVignette) * smoothstep(0.35, 1.15, radial);
             if (searchSpot > 0.0) {
-                const float T = wanted.Load(int3(15, 0, 0)).x;   // Sekunden
-                const float2 spotCentre = float2(0.5 + 0.3 * sin(T * 0.41) + 0.06 * sin(T * 1.3), 0.58 + 0.16 * sin(T * 0.29 + 1.7));
-                const float2 sd = (uv - spotCentre) * float2(aspect / 1.35, 1.0);
-                const float spot = (1.0 - smoothstep(0.5, 1.0, length(sd) / 0.24)) * (0.96 + 0.04 * sin(T * 69.1));
+                // Veyra City [133]: Uhr aus ganzen Sekunden + Bruchteil (läuft jetzt dauerhaft weiter). Der Kegel
+                // sucht wie ein echter Hubschrauber: langsame Bahn über das ganze Bild, dazu ein kurzes Nachsuchen
+                // und leichtes Wackeln des Hubschraubers. Heller Kern, weicher Rand und ein schwacher Hof.
+                const float4 clk = wanted.Load(int3(15, 0, 0));
+                const float T = clk.w + clk.x;   // Sekunden
+                const float2 spotCentre = float2(0.5 + 0.32 * sin(T * 0.47) + 0.08 * sin(T * 1.21 + 0.6) + 0.006 * sin(T * 7.3),
+                                                 0.57 + 0.17 * sin(T * 0.33 + 1.7) + 0.05 * sin(T * 0.97) + 0.005 * sin(T * 6.1 + 1.1));
+                const float2 sd = (uv - spotCentre) * float2(aspect / 1.25, 1.0);
+                const float r = length(sd) / 0.22;
+                const float flicker = 0.96 + 0.04 * sin(T * 69.1);
+                const float core = (1.0 - smoothstep(0.35, 1.0, r)) * flicker;
+                const float halo = 0.25 * (1.0 - smoothstep(0.8, 2.2, r));
+                const float spot = saturate(core + halo);
                 g *= exp2(0.85 * searchSpot * spot) * (1.0 - 0.12 * saturate(searchSpot) * (1.0 - spot));
-                g += 0.012 * searchSpot * spot * float3(0.9, 0.97, 1.1);
+                g += 0.012 * searchSpot * core * float3(0.9, 0.97, 1.1);
             }
             c = lerp(c, g, m);
         }
@@ -575,7 +648,8 @@ void main(uint3 id : SV_DispatchThreadID) {
         const float splash = strength * burst * (0.45 + 0.6 * low);
         if (persist > 0.01 || splash > 0.01) {
             // Jeder Treffer ein anderes Muster: Zeitpunkt des Treffers (Uhr minus Zeit seit Treffer).
-            const float clockNow = wanted.Load(int3(15, 0, 0)).x;
+            const float4 clk = wanted.Load(int3(15, 0, 0));
+            const float clockNow = clk.w + clk.x;   // Veyra City [133]: ganze Sekunden + Bruchteil
             const float hitSeed = frac(floor((clockNow - k10.w) * 2.0 + 0.5) / 997.0) * 997.0;
             const float m = max(bloodMask(uv, persist, 3.0), bloodMask(uv, splash, hitSeed + 11.0) * saturate(2.5 * burst));
             c = lerp(c, c * float3(0.5, 0.035, 0.035) + float3(0.09, 0.002, 0.002), 0.85 * m);

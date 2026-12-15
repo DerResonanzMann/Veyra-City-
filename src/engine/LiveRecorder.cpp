@@ -1,4 +1,5 @@
 #include "veyra/engine/LiveRecorder.h"
+#include "veyra/engine/CaptureScale.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/engine/RecordingGrid.h"
 #include "veyra/engine/ReplayBuffer.h"
@@ -673,7 +674,10 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
 
     bool useOverlayShader() const { return (includeOverlays && overlays) || bool(gameSubHud); }
     // Veyra City: 1 when the file has another size than the presented picture (RgbToNv12 scales).
-    uint32_t scaled() const { return (width!=((sourceWidth+1u)&~1u)||height!=((sourceHeight+1u)&~1u))?1u:0u; }
+    uint32_t scaled() const { return (vertical||width!=((sourceWidth+1u)&~1u)||height!=((sourceHeight+1u)&~1u))?1u:0u; }
+    bool vertical=false;   // Veyra City: Hochformat 9:16 (Streifen aus verticalCropCenter())
+    // Veyra City: an RgbToNv12 (padding.y): 0 = ganzes Bild, sonst 1 + Mitte des 9:16-Streifens.
+    float cropConstant() const { return vertical?1.0f+std::clamp(verticalCropCenter().load(),0.0f,1.0f):0.0f; }
 
     // ---- creation (engine thread) -------------------------------------------
     bool create(std::wstring& reason){
@@ -919,7 +923,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         if(withOverlays){
             const float constants[24]={
                 std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
-                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),std::bit_cast<float>(scaled()),0.0f,
+                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),std::bit_cast<float>(scaled()),cropConstant(),
                 subRect[0],subRect[1],subRect[2],subRect[3],
                 hudRect[0],hudRect[1],hudRect[2],hudRect[3],
                 compare[0],compare[1],compare[2],compare[3],compare[4],compare[5],compare[6],compare[7]
@@ -927,7 +931,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
             convert.bind(list,constants,pipeline::gpuHandleOf(convert,videoSrv).ptr,pipeline::gpuHandleOf(convert,kSlots*videoDescriptors).ptr,pipeline::gpuHandleOf(convert,compareSrv).ptr);
         }else{
             const float constants[16]={std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
-                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),std::bit_cast<float>(scaled()),0.0f,
+                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),std::bit_cast<float>(scaled()),cropConstant(),
                 compare[0],compare[1],compare[2],compare[3],compare[4],compare[5],compare[6],compare[7]};
             convert.bind(list,constants,pipeline::gpuHandleOf(convert,videoSrv).ptr,pipeline::gpuHandleOf(convert,kSlots*videoDescriptors).ptr,pipeline::gpuHandleOf(convert,compareSrv).ptr);
         }
@@ -1601,7 +1605,7 @@ bool LiveRecorder::start(const RecordingSettings& settings,std::wstring& error){
             o.includeOverlays==settings.includeOverlays&&
             o.audio==settings.audio&&o.microphone==settings.microphone&&o.microphoneId==settings.microphoneId&&
             o.microphoneTrack==settings.microphoneTrack&&o.replaySeconds==settings.replaySeconds&&o.replayMemoryBytes==settings.replayMemoryBytes&&
-            o.outputHeight==settings.outputHeight;   // Veyra City: neue Auflösung = neuer Abschnitt
+            o.outputHeight==settings.outputHeight&&o.vertical==settings.vertical;   // Veyra City: neue Auflösung = neuer Abschnitt
         s.settings=settings;
         if(s.settings.replaySeconds==0)s.settings.replaySeconds=60;
         if(same)return true;
@@ -1840,8 +1844,20 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
             segment->height=(target+1u)&~1u;
             segment->width=(uint32_t(std::lround(double(frame.width)*double(target)/double(frame.height)))+1u)&~1u;
         }
+        // Veyra City: Hochformat 9:16 - die gewaehlte Aufloesung ist die kurze Seite (1080p = 1080x1920,
+        // 4K = 2160x3840), "Original" der Streifen in voller Schaerfe (1440p-Bild: 810x1440).
+        // RgbToNv12 schneidet den Streifen aus.
+        segment->vertical=s.settings.vertical;
+        if(segment->vertical){
+            uint32_t left=0,stripe=frame.width;
+            verticalCropSpan(frame.width,frame.height,0.5f,left,stripe);
+            const uint32_t shortSide=s.settings.outputHeight>=240?s.settings.outputHeight:stripe;
+            segment->width=(shortSide+1u)&~1u;
+            segment->height=(uint32_t(std::lround(double(segment->width)*16.0/9.0))+1u)&~1u;
+        }
         // H.264 hardware encoders stop at 4096 pixels per side.
-        segment->hevc=s.settings.hevc||frame.hdrMode!=0||segment->width>4096||segment->height>4096;
+        segment->hevc=s.settings.hevc||frame.hdrMode!=0||segment->width>4096||segment->height>4096||
+                      (segment->vertical&&segment->height>2304);   // Veyra City: hohe Hochformate kann H.264 oft nicht
         const double hint=s.presentFps.load();
         segment->cfr=s.settings.cfr;
         segment->fps=s.settings.fpsLimit?s.settings.fpsLimit:uint32_t(std::clamp<long>(std::lround(hint>1?hint:60.0),10,480));

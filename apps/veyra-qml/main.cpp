@@ -221,7 +221,9 @@ HWND createVideoWindow() {
 // them as two programs, so a pinned Veyra.exe and the running window show up as
 // two separate taskbar icons. Both get the same ID, and the window tells the
 // taskbar to relaunch through Veyra.exe when it is pinned.
-static const wchar_t* kVeyraCityAppId = L"VeyraCity.Veyra";
+// [149]: new ID - a taskbar pin made for the old launcher name (Veyra.exe, renamed to "Veyra City.exe")
+// held the old ID; the running window was grouped with that broken pin and showed a blank icon.
+static const wchar_t* kVeyraCityAppId = L"VeyraCity.App";
 // Veyra City: a click outside a text field takes the keyboard away from it, as everywhere
 // else in Windows - otherwise shortcuts (e.g. V = compare) keep typing into the field.
 class CityFocusFilter : public QObject {

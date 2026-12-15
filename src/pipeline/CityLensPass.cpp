@@ -52,10 +52,16 @@ std::array<float,engine::kColorLensCount> CityLensPass::effective(const engine::
     if (v[LensCombatLook] <= 0) v[LensTestCombat] = 0;
     // Kampf-FX: eigener Schalter (combatOn), 0 = Effekt aus.
     if (v[LensCombatOn] < 0.5f) v[LensShotPunch] = v[LensCombatLook] = v[LensHitFx] = v[LensMarkerFx] = 0;
+    // Veyra City [147]: Comic sitzt unter Experimentell (in Linse & Lichter) - deren Schalter, der eigene
+    // Gruppen-Haken (comicOn) und die Haken je Effekt schalten aus.
+    const bool comicOff = experimentalOff || v[LensComicOn] < 0.5f;
+    if (comicOff || v[LensInkOn] < 0.5f) v[LensInk] = 0;
+    if (comicOff || v[LensPaintOn] < 0.5f) v[LensPaint] = 0;
+    if (comicOff || v[LensPosterOn] < 0.5f) v[LensPoster] = 0;
     // Veyra City: Look-Stärke multipliziert alle Effekt-Stärken (Feinregler bleiben).
     const float k = std::isfinite(in.effectScale) ? std::max(0.0f, in.effectScale) : 1.0f;
     for (int i : {LensGhosts, LensHalo, LensStar, LensAnamorphic, LensHalation, LensChroma, LensVignette,
-                  LensGrain, LensGodRays, LensAutoExposure})
+                  LensGrain, LensGodRays, LensAutoExposure, LensInk, LensPaint, LensPoster})
         v[std::size_t(i)] *= k;
     return v;
 }
@@ -67,7 +73,8 @@ bool CityLensPass::wanted(const engine::ColorSettings& in)
     const auto v = effective(in);
     for (int i : {LensGhosts, LensHalo, LensStar, LensAnamorphic, LensHalation, LensChroma, LensVignette,
                   LensGrain, LensGodRays, LensAutoExposure, LensPoliceLights, LensWantedGlow, LensWantedTest,
-                  LensElsGlow, LensAmpelGlow, LensShotPunch, LensCombatLook, LensHitFx, LensMarkerFx, LensDebugPoints, LensFovZoom})
+                  LensElsGlow, LensAmpelGlow, LensShotPunch, LensCombatLook, LensHitFx, LensMarkerFx, LensDebugPoints, LensFovZoom,
+                  LensInk, LensPaint, LensPoster})
         if (v[std::size_t(i)] > 0) return true;
     return false;
 }
@@ -104,11 +111,11 @@ bool CityLensPass::prepare(ID3D12Device* device, ID3D12Resource* target)
     // wanted (Fahndungs-Look, Kampf-FX): t0 copy, u0 wanted. els (Einsatzlicht, Ampel): t0 quarter, t1 Verlauf alt,
     // t2 Verlauf 2 alt, t3 wanted, t4 Kopie (volles Bild), u0 Verlauf neu, u1 Verlauf 2 neu, u2 Licht.
     if (!down_.loadShader("CityLensDown.dxil", cs) || !down_.create(device, cs, 2, 1, 1, 28, 0, true) ||
-        !point_.loadShader("CityLensPoint.dxil", cs) || !point_.create(device, cs, 4, 1, 1, 8, 0, true) ||
+        !point_.loadShader("CityLensPoint.dxil", cs) || !point_.create(device, cs, 6, 1, 1, 8, 0, true) ||
         !stat_.loadShader("CityLensStat.dxil", cs) || !stat_.create(device, cs, 2, 1, 1, 8, 0, true) ||
         !flare_.loadShader("CityLensFlare.dxil", cs) || !flare_.create(device, cs, 8, 7, 1, 24, 0, true) ||
         !blur_.loadShader("CityLensStreak.dxil", cs) || !blur_.create(device, cs, 30, 1, 1, 8, 0, true) ||
-        !compose_.loadShader("CityLensCompose.dxil", cs) || !compose_.create(device, cs, 8, 7, 1, 48, 0, true) ||
+        !compose_.loadShader("CityLensCompose.dxil", cs) || !compose_.create(device, cs, 8, 7, 1, 56, 0, true) ||
         !els_.loadShader("CityEls.dxil", cs) || !els_.create(device, cs, 8, 5, 3, 12, 0, false) ||
         !wanted_.loadShader("CityWanted.dxil", cs) || !wanted_.create(device, cs, 2, 1, 1, 16, 0, false)) {
         close();
@@ -127,6 +134,9 @@ bool CityLensPass::prepare(ID3D12Device* device, ID3D12Resource* target)
     makeUav(device, points_.Get(), kFormat, cpuHandleOf(point_, 1));
     stager.stageSrv(quarter_.Get(), &srv, point_.heap.Get(), 2);
     makeUav(device, glowB_.Get(), kFormat, cpuHandleOf(point_, 3));
+    // Veyra City: Punktlichter der anamorphen Streifen mit eigener Schwelle (t0 quarter, u0 streakB).
+    stager.stageSrv(quarter_.Get(), &srv, point_.heap.Get(), 4);
+    makeUav(device, streakB_.Get(), kFormat, cpuHandleOf(point_, 5));
     stager.stageSrv(quarter_.Get(), &srv, stat_.heap.Get(), 0);
     makeUav(device, statTex_.Get(), kFormat, cpuHandleOf(stat_, 1));
     // t6 = ghost_: nur leicht verwischte Lampen, Quelle der Linsenreflexe (klein und klar wie in ReShade).
@@ -194,7 +204,7 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
     const bool exposure = at(LensAutoExposure) > 0;   // Linsenschmutz (LensDirt) ist entfernt, sein Platz bleibt fürs Format
     const bool light = ghosts || halo || star || streaks || halation || rays;
     const bool needStat = rays || exposure || at(LensElsGlow) > 0 || at(LensAmpelGlow) > 0;   // Einsatzlicht: Tag oder Nacht
-    const bool needPoints = star || streaks;
+    const bool needPoints = star;   // Veyra City: die Streifen haben eigene Punktlichter (eigene Schwelle)
     const bool needGlow = ghosts || halo;
     const bool els = at(LensElsGlow) > 0 || at(LensAmpelGlow) > 0;
     const float elsStrength = std::max(at(LensElsGlow), at(LensAmpelGlow));   // größte Stärke; die Quelle trägt das Verhältnis
@@ -252,18 +262,19 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
     }
     // Punktlichter: einmal mit der Schwelle der Sterne (Sterne, Streifen), einmal mit der Schwelle der
     // Reflexe (Linsenreflexe, Halo-Flare - das Ergebnis wird danach weich verwischt).
-    const auto points = [&](UINT slot, ID3D12Resource* to, float threshold) {
+    // strict: 0 Streifen, 1 Reflexe/Halo (begrenzt hell), 2 Lichtsterne (nur kleine Lampen) - Veyra City [136]/[137].
+    const auto points = [&](UINT slot, ID3D12Resource* to, float threshold, float strict) {
         tracker.queueTransition(list, to, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         tracker.flushBarriers(list);
-        const float c[8] = {asFloat(qWidth_), asFloat(qHeight_), threshold, px, 0, 0, 0, 0};
+        const float c[8] = {asFloat(qWidth_), asFloat(qHeight_), threshold, px, strict, 0, 0, 0};
         point_.bind(list, c, gpuHandleOf(point_, slot).ptr, gpuHandleOf(point_, slot + 1).ptr);
         list->Dispatch(qx, qy, 1);
     };
-    if (needPoints) points(0, points_.Get(), star ? at(LensStarThreshold) : 0.8f);
+    if (needPoints) points(0, points_.Get(), at(LensStarThreshold), 2.0f);
     if (needGlow) {
         const float threshold = ghosts && halo ? std::min(at(LensGhostThreshold), at(LensHaloThreshold))
                                                : ghosts ? at(LensGhostThreshold) : at(LensHaloThreshold);
-        points(2, glowB_.Get(), threshold);
+        points(2, glowB_.Get(), threshold, 1.0f);
         // Weich verwischen: waagerecht und senkrecht, erst fein, dann gröber (Ergebnis in glowB).
         blur(3, glowB_.Get(), glowA_.Get(), 2.0f * px, 0.0f, 3.5f, false, 0.0f);
         blur(4, glowA_.Get(), glowB_.Get(), 0.0f, 2.0f * px, 3.5f, false, 0.0f);
@@ -274,8 +285,10 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
         blur(4, glowA_.Get(), glowB_.Get(), 0.0f, 5.0f * px, 3.5f, false, 0.0f);
     }
     if (streaks) {
-        // Drei waagerechte Durchgänge mit wachsendem Abstand: points -> A -> B -> A.
-        blur(0, points_.Get(), streakA_.Get(), 1.0f * px, 0.0f, 3.5f, false, 0.0f);
+        // Veyra City: Punktlichter mit der Streifen-Schwelle (0..2, Standard 0,8 wie bisher) nach B, dann
+        // drei waagerechte Durchgänge mit wachsendem Abstand: B -> A -> B -> A.
+        points(4, streakB_.Get(), std::clamp(at(LensAnamorphicThreshold), 0.0f, 2.0f), 0.0f);
+        blur(2, streakB_.Get(), streakA_.Get(), 1.0f * px, 0.0f, 3.5f, false, 0.0f);
         blur(1, streakA_.Get(), streakB_.Get(), 6.0f * px, 0.0f, 3.5f, false, 0.0f);
         blur(2, streakB_.Get(), streakA_.Get(), 36.0f * px, 0.0f, 3.5f, false, 0.0f);
     }
@@ -288,7 +301,10 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
         for (int k = 0; k < lines; ++k) {
             const float a = rotation + 3.14159265f * float(k) / float(lines);
             const float dx = std::cos(a), dy = std::sin(a);
-            blur(5, points_.Get(), starTmp_.Get(), dx * len, dy * len, 3.0f, false, 0.0f);
+            // Veyra City [134]: erster Durchgang flach (fast gleiche Gewichte), damit er die Lücken zwischen den
+            // Abtastungen des langen zweiten Durchgangs (6 x Abstand) füllt - vorher entstanden "Leitern"
+            // aus vielen Kopien des Lichts entlang der Strahlen.
+            blur(5, points_.Get(), starTmp_.Get(), dx * len, dy * len, 1000.0f, false, 0.0f);
             blur(6, starTmp_.Get(), starAcc_.Get(), dx * 6.0f * len, dy * 6.0f * len, 4.0f, k > 0, at(LensStarChroma));
         }
     }
@@ -302,7 +318,7 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
         const float smooth = std::clamp(at(LensGodRaysSmooth), 0.0f, 10.0f);
         const float raysRate = smooth < 0.01f ? 1.0f : 1.0f - std::exp(-1.0f / (30.0f * smooth));
         // Welche Lichter die Strahlen auslösen: etwas unter der Strahlen-Schwelle, damit der Schwerpunkt ruhig bleibt.
-        const float statThreshold = std::clamp(at(LensGodRaysThreshold) - 0.15f, 0.0f, 1.0f);
+        const float statThreshold = std::clamp(at(LensGodRaysThreshold) - 0.15f, 0.0f, 2.0f);   // Schwelle jetzt bis 2
         const float c[8] = {asFloat(qWidth_), asFloat(qHeight_), statValid_ ? 0.0f : 1.0f, 0.04f, raysRate, statThreshold, 0, 0};
         stat_.bind(list, c, gpuHandleOf(stat_, 0).ptr, gpuHandleOf(stat_, 1).ptr);
         list->Dispatch(1, 1, 1);
@@ -388,10 +404,14 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
         readable();
         tracker.queueTransition(list, light_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         tracker.flushBarriers(list);
+        // Veyra City [151]: Lichtsterne unter 1 quadratisch (0,5 -> 0,25, 0,1 -> 0,01, 0,01 -> 0,0001) - das Licht
+        // wird linear addiert, und in dunklen Bildern war selbst 0,01 noch deutlich zu sehen. 1 und darüber unverändert.
+        const float starIn = std::max(0.0f, at(LensStar));
+        const float starAmount = starIn < 1.0f ? starIn * starIn : starIn;
         const float c[24] = {asFloat(qWidth_), asFloat(qHeight_), aspect, float(frame_ % 4096),
             at(LensGhosts), at(LensGhostThreshold), at(LensHalo), at(LensHaloThreshold),
             std::round(at(LensHaloCount)), at(LensHaloDispersal), at(LensHaloSize), at(LensCaR),
-            at(LensCaG), at(LensCaB), at(LensStar), std::round(at(LensStarRays)),
+            at(LensCaG), at(LensCaB), starAmount, std::round(at(LensStarRays)),
             at(LensStarLength), at(LensStarRotation) * 3.14159265f / 180.0f, at(LensStarChroma), at(LensAnamorphic),
             at(LensHalation), at(LensGodRays), at(LensGodRaysThreshold), at(LensGodRaysLength)};
         flare_.bind(list, c, gpuHandleOf(flare_, 0).ptr, gpuHandleOf(flare_, 7).ptr);
@@ -400,7 +420,7 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
     readable();
     tracker.queueTransition(list, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     tracker.flushBarriers(list);
-    const float c[48] = {asFloat(width_), asFloat(height_), workingToScene, aspect,
+    const float c[56] = {asFloat(width_), asFloat(height_), workingToScene, aspect,
         light ? 1.0f : 0.0f, at(LensChroma), at(LensVignette), at(LensGrain),
         at(LensAutoExposure), float(frame_ % 4096),
         police ? at(LensPoliceLights) : 0.0f, police ? at(LensWantedGlow) : 0.0f,
@@ -412,7 +432,10 @@ bool CityLensPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, I
         at(LensCombatGrain), at(LensHitRed), at(LensHitDesat), at(LensHitBlur),
         at(LensHitChroma), at(LensMarkerKick), at(LensKillDesat), at(LensKillVignette),
         at(LensMarkerZoom), at(LensFovZoom), at(LensSearchSpot), at(LensSearchGrade),
-        at(LensSearchVignette), at(LensMarkerTint), at(LensHitBlood), 0};
+        at(LensSearchVignette), at(LensMarkerTint), at(LensHitBlood),
+        // Veyra City [147]: Comic - Konturen, gemalte Flächen, Farbstufen.
+        at(LensInk), at(LensInkWidth), at(LensInkThreshold), at(LensInkTint), at(LensPaint),
+        at(LensPaintSize), at(LensPoster), std::round(at(LensPosterLevels)), at(LensPosterSoft)};
     compose_.bind(list, c, gpuHandleOf(compose_, 0).ptr, gpuHandleOf(compose_, 7).ptr);
     list->Dispatch((width_ + 15) / 16, (height_ + 15) / 16, 1);
     tracker.uavBarrier(list, target);

@@ -75,6 +75,20 @@ enum ColorLens : int {
     LensSearchSpot, LensSearchGrade, LensSearchVignette,   // Suchgebiet einzeln: Scheinwerfer, Farbe, dunkler Rand
     LensMarkerTint,   // Hitmarker: Rand bei gelbem Kreuz gelb, beim Kill rot statt nur dunkel (0 = aus)
     LensHitBlood,     // Treffer: Blutspritzer am Bildrand, stärker je weniger Leben (0 = aus)
+    LensAnamorphicThreshold,   // Veyra City: Schwelle der anamorphen Streifen 0..2 (höher = nur die hellsten Lichter)
+    LensSharpenNoise,          // Veyra City: Rauschschutz der Schärfe und Textur 0..100 (0 = aus); läuft in ColorDetailPass
+    // Veyra City [147]: Comic (GTA-Artwork-Stil) - Konturen (Stärke, Dicke, Schwelle "inkEdge" seit [149] als
+    // DoG-Wert, Farbton), gemalte Flächen
+    // (Stärke, Pinselgröße), Farbstufen (Stärke, Anzahl, Weichheit) und die Haken (Gruppe, je Effekt).
+    // Gehören zum Look (ColorLookStore v4); laufen in CityLensCompose vor den Lichteffekten.
+    LensInk, LensInkWidth, LensInkThreshold, LensInkTint,
+    LensPaint, LensPaintSize,
+    LensPoster, LensPosterLevels, LensPosterSoft,
+    LensComicOn, LensInkOn, LensPaintOn, LensPosterOn,
+    // Veyra City [152]: Bloom in der Farbe des Lichts (0 = weiß wie früher, 1 = Lichtfarbe) und Explosionslicht -
+    // große helle Flächen (Explosion, Feuer) werfen farbiges Licht weit ins Bild, vor allem nach unten auf den
+    // Boden (Stärke, Radius, Schwelle, Haken). Laufen in ColorDetailPass; gehören zu keinem Look.
+    LensBloomColor, LensFireLight, LensFireRadius, LensFireThreshold, LensFireOn,
     kColorLensCount
 };
 struct ColorLensSpec { const char* name; float minimum, maximum, standard; };
@@ -86,7 +100,7 @@ inline constexpr std::array<ColorLensSpec,kColorLensCount> kColorLensSpecs{{
     {"starRotation",0,180,0}, {"starChroma",0,1,0.5f},
     {"anamorphic",0,100,0}, {"halation",0,100,0}, {"chromaShift",0,100,0}, {"vignette",0,100,0},
     {"grain",0,100,0}, {"godRays",0,100,0}, {"lensDirt",0,100,0}, {"autoExposure",0,100,0},
-    {"godRaysSmoothing",0,10,2.0f}, {"godRaysThreshold",0,1,0.7f}, {"godRaysLength",0.1f,1,0.6f},
+    {"godRaysSmoothing",0,10,2.0f}, {"godRaysThreshold",0,2,0.7f}, {"godRaysLength",0.1f,1,0.6f},
     {"policeLights",0,100,0}, {"wantedGlow",0,100,0}, {"wantedTest",0,1,0},
     {"policeMode",0,4,3}, {"policeSpeed",0.25f,100,1.2f}, {"policeRegular",0,1,0.35f},
     {"policeReach",0.15f,100,0.5f},
@@ -103,7 +117,13 @@ inline constexpr std::array<ColorLensSpec,kColorLensCount> kColorLensSpecs{{
     {"testSearch",0,1,0}, {"testEls",0,1,0}, {"testShot",0,1000,0}, {"testCombat",0,1,0}, {"testHit",0,1000,0}, {"testMarker",0,1000,0}, {"testKill",0,1000,0},
     {"fovZoom",0,100,0}, {"fovOn",0,1,1},
     {"searchSpot",0,100,1}, {"searchGrade",0,100,1}, {"searchVignette",0,100,1},
-    {"markerTint",0,100,1}, {"hitBlood",0,100,1}}};
+    {"markerTint",0,100,1}, {"hitBlood",0,100,1},
+    {"anamorphicThreshold",0,2,0.8f}, {"sharpenNoise",0,100,0},
+    {"ink",0,100,0}, {"inkWidth",0.5f,4,1}, {"inkEdge",0.005f,0.3f,0.03f}, {"inkTint",0,1,0.3f},
+    {"paint",0,100,0}, {"paintSize",0.5f,4,1.5f},
+    {"poster",0,100,0}, {"posterLevels",2,12,6}, {"posterSoft",0,1,0.8f},
+    {"comicOn",0,1,1}, {"inkOn",0,1,1}, {"paintOn",0,1,1}, {"posterOn",0,1,1},
+    {"bloomColor",0,1,1}, {"fireLight",0,100,0}, {"fireRadius",0.3f,3,1}, {"fireThreshold",0,1,0.5f}, {"fireOn",0,1,1}}};
 constexpr std::array<float,kColorLensCount> colorLensDefaults(){
     std::array<float,kColorLensCount> out{};
     for(int i=0;i<kColorLensCount;++i)out[std::size_t(i)]=kColorLensSpecs[std::size_t(i)].standard;

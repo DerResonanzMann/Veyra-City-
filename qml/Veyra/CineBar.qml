@@ -66,11 +66,12 @@ Rectangle {
     }
 
     implicitHeight: hasTimeline ? 64 : 48
-    radius: hasTimeline ? 18 : 24
+    // Veyra City [155]: derselbe Stil wie die Aufnahme-Leiste oben und das Dock (gemeinsame Farben aus Theme).
+    radius: Theme.barRadius
     antialiasing: true
-    color: Theme.barBg
+    color: Theme.barSolid
     border.width: 1
-    border.color: Theme.barBorder
+    border.color: Theme.barLine
 
     // Subtle top-edge glass sheen
     Rectangle {
@@ -81,6 +82,7 @@ Rectangle {
         anchors.rightMargin: bar.radius
         anchors.topMargin: 1
         height: 1
+        visible: false   // Veyra City [155]: kein Glanzstreifen - wie Dock und Aufnahme-Leiste
         color: Theme.light ? Qt.rgba(1, 1, 1, 0.72) : Qt.rgba(1, 1, 1, 0.09)
     }
 

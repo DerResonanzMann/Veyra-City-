@@ -1072,6 +1072,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     // image): the cached source frame must be re-rendered before the next
     // present, otherwise the new colour tables never reach the GPU.
     bool refreshPausedFrame_=false;
+    // Veyra City: one re-render per still/paused picture so the comparison has its original.
+    bool compareRefreshTried_=false;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     auto remote=remoteRequest?std::make_shared<source::RemotePlaySessionSource>(true):nullptr;
     const bool isRemote=bool(remote);
@@ -3985,12 +3987,21 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(reusedLast)refreshPausedFrame_=true;
                         veyra::log::info("nr-reuse",std::format("pause began lastFrameReused={}{}",reusedLast,reusedLast?"; re-rendering it with full inference":""));
                     }
+                    // Veyra City: a still image (or paused frame) keeps the original for the comparison
+                    // only if it was rendered while the comparison was on. Comparison switched on later,
+                    // or a look change re-rendered without it: render the picture once more with it.
+                    {
+                        const bool cmpOn=comparisonMode_.load()!=0;
+                        const bool cmpRefs=hasOutput&&out.batch.count&&out.batch.frames[out.batch.count-1].lease&&out.batch.frames[out.batch.count-1].lease->referencesValid;
+                        if(!cmpOn||cmpRefs)compareRefreshTried_=false;
+                        else if(cachedFrame&&!compareRefreshTried_){compareRefreshTried_=true;refreshPausedFrame_=true;}
+                    }
                     if(refreshPausedFrame_){
                         refreshPausedFrame_=false;
                         if(cachedFrame){
                             pipeline::EnhanceGraph::FrameOutputs refreshed;
                             const double refreshPtsMs=cachedPacket.pts.toDouble()*1000.0;
-                            if(graph->process(cachedFrame,refreshPtsMs,true,refreshed,cachedPacket.sequence,&cachedPacket.colorInfo,&cachedPacket.hardwareSurface,false,{},0,true,{},cachedPacket.doviEl,&cachedPacket.doviP7)){
+                            if(graph->process(cachedFrame,refreshPtsMs,true,refreshed,cachedPacket.sequence,&cachedPacket.colorInfo,&cachedPacket.hardwareSurface,comparisonMode_!=0,{},0,true,{},cachedPacket.doviEl,&cachedPacket.doviP7)){
                                 out=refreshed;
                                 hasOutput=true;
                                 // Custom: the still frame is re-presented below, so

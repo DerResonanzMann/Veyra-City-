@@ -34,8 +34,9 @@ float inside(float2 uv) {
 // Das Licht über der Schwelle, mit seiner Farbe (hellster Kanal = 1) mal dem Überschuss.
 float3 bright(float2 uv, float threshold) {
     const float3 c = quarter.SampleLevel(linearClamp, uv, 0).rgb;
+    // Veyra City: Strahlen-Schwelle bis 2 (1,8 x Weiß); der Teiler wächst oben mit (sonst zu grell).
     const float t = 0.2 + 0.8 * threshold;
-    const float excess = max(luma(c) - t, 0.0) / max(1.0 - t, 0.05);
+    const float excess = max(luma(c) - t, 0.0) / max(1.0 - t, 0.2 * t);
     const float m = max(c.r, max(c.g, c.b));
     return c / max(m, 1e-4) * excess * inside(uv);
 }
@@ -116,21 +117,31 @@ void main(uint3 id : SV_DispatchThreadID) {
             const float w = pow(saturate(1.0 - length((0.5 - off) * squash) / (0.5 * length(squash))), 8.0);
             acc += float3(glowAt(off + dir * caR).r, glowAt(off + dir * caG).g, glowAt(off + dir * caB).b) * w;
         }
-        // Der Ring: Licht, das vom Bildrand auf einen Kreis um die Mitte gespiegelt wird.
-        const float2 hoff = flipped + dir * haloSize;
-        const float hw = pow(saturate(1.0 - length((0.5 - hoff) * squash) / (0.5 * length(squash))), 4.0);
-        const float3 ring = float3(glowAt(hoff + dir * caR * 3.0).r, glowAt(hoff + dir * caG * 3.0).g,
-                                   glowAt(hoff + dir * caB * 3.0).b) * hw;
-        const float radius = length((uv - 0.5) * squash);
-        const float3 rainbow = lerp(1.0, hue(radius * 2.4 + 0.05) * 1.4, 0.7);
-        lensLight += (acc * 0.6 + ring * rainbow * 1.6) * haloAmount * 1.2;
+        // Veyra City [136]: der Ring sitzt nicht mehr fest um die Bildmitte, sondern um jede helle Lampe (wie in
+        // ReShade): hier wird das Licht aller Lampen im Abstand R gesammelt - jede Lampe bekommt so ihren eigenen
+        // Regenbogen-Ring, der mit ihr wandert. Rot, Grün und Blau mit leicht verschiedenem Radius (Farbsaum),
+        // dazu ein weicher Regenbogen-Verlauf entlang des Rings. Je Bildpunkt eine eigene Drehung (kein Muster).
+        const float R = 0.04 + 0.22 * haloSize;   // Bildhöhen (Ring-Größe 0,33 -> gut 11 %)
+        const float jitter = hash(float2(id.xy)) * 6.2831853 / 40.0;
+        // [137]: je Farbe zählt der hellste Treffer auf dem Ring statt der Summe - viele kleine Glanzlichter
+        // (Wasser, Blätter) addieren sich so nicht mehr zu einem großen Schleier; eine Lampe bleibt gleich hell.
+        float3 ring = 0.0;
+        [loop] for (int k = 0; k < 40; ++k) {
+            const float a = jitter + 6.2831853 * float(k) / 40.0;
+            const float2 o = float2(cos(a) / aspect, sin(a)) * R;
+            const float3 band = lerp(1.0, hue(float(k) / 40.0 + 0.05) * 1.3, 0.35);
+            ring = max(ring, float3(glowAt(uv + o * (1.0 + 5.0 * caR)).r, glowAt(uv + o * (1.0 + 5.0 * caG)).g,
+                                    glowAt(uv + o * (1.0 + 5.0 * caB)).b) * band);
+        }
+        lensLight += (acc * 0.6 + ring * 1.0) * haloAmount * 1.2;
     }
 
     // --- Lichtsterne -------------------------------------------------------------------
     float3 starLight = 0.0;
     if (starAmount > 0.0) {
         // Die Strahlen sind schon fertig (CityLensStreak entlang jeder Richtung), dazu ein heller Kern.
-        starLight = (stars.SampleLevel(linearClamp, uv, 0).rgb * 16.0 + points.SampleLevel(linearClamp, uv, 0).rgb * 0.35) * starAmount;
+        // Veyra City [136]: halb so stark wie vorher (die Punktlichter sind jetzt begrenzt hell); 1 = Standard.
+        starLight = (stars.SampleLevel(linearClamp, uv, 0).rgb * 8.0 + points.SampleLevel(linearClamp, uv, 0).rgb * 0.25) * starAmount;
     }
     result += lensLight + starLight;
 

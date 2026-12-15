@@ -1947,6 +1947,7 @@ VPage {
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },
+                                { id: "gif", a: qsTr("GIF speichern"), note: qsTr("aus der Sofortwiederholung – sie muss an sein") },   // Veyra City [149]
                                 { id: "toggleGameSub", a: qsTr("游戏字幕增强总开关") },
                                 { id: "toggleNpcMode", a: qsTr("切换路人字幕匹配模式") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },

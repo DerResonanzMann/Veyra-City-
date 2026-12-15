@@ -120,9 +120,32 @@ bool resizeImage(sink::RgbaImage& image, DXGI_FORMAT format, uint32_t targetHeig
     return true;
 }
 
+// Veyra City: Hochformat 9:16 - den Streifen um verticalCropCenter() ausschneiden (gleich wie in der Aufnahme).
+bool cropVertical(sink::RgbaImage& image) {
+    if (image.width == 0 || image.height == 0) return false;
+    const size_t pixels = size_t(image.width) * image.height;
+    if (image.pixels.size() % pixels != 0) return false;
+    const size_t bpp = image.pixels.size() / pixels;
+    uint32_t left = 0, width = image.width;
+    verticalCropSpan(image.width, image.height, verticalCropCenter().load(), left, width);
+    if (width >= image.width) return false;
+    std::vector<uint8_t> out(size_t(width) * image.height * bpp);
+    for (uint32_t y = 0; y < image.height; ++y)
+        std::memcpy(out.data() + size_t(y) * width * bpp, image.pixels.data() + (size_t(y) * image.width + left) * bpp, size_t(width) * bpp);
+    log::info("image-save", std::format("screenshot vertical crop {}x{} -> {}x{} left={}", image.width, image.height, width, image.height, left));
+    image.width = width;
+    image.pixels = std::move(out);
+    return true;
+}
+
 LiveScreenshot::Result writeScreenshot(std::wstring path, sink::ImageReadback readback,
                                        sink::HdrScreenshotMode hdrMode, float hdrSourcePeakNits) {
-    const uint32_t targetHeight = screenshotTargetHeight().load();
+    const bool vertical = screenshotVertical().load();
+    // Hochformat: die gewählte Auflösung ist die kurze Seite (1080p = 1080 x 1920, 4K = 2160 x 3840);
+    // "Original" behält den Streifen in voller Schärfe.
+    const uint32_t chosen = screenshotTargetHeight().load();
+    const uint32_t targetHeight = !vertical ? chosen
+        : chosen >= 240 ? ((uint32_t(std::lround(double(chosen) * 16.0 / 9.0)) + 1u) & ~1u) : 0u;
     const bool hdr = readback.format != DXGI_FORMAT_R8G8B8A8_UNORM;
     const auto result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(result)) {
@@ -135,6 +158,7 @@ LiveScreenshot::Result writeScreenshot(std::wstring path, sink::ImageReadback re
         if (!sink::readImagePixels(readback, raw)) return {std::move(path), {}, hdr, false, false};
         const DXGI_FORMAT pixelFormat = readback.format;
         readback.buffer.Reset();
+        if (vertical) cropVertical(raw);
         resizeImage(raw, pixelFormat, targetHeight);
         if (hdr) {
             auto saved = sink::saveHdrFrame(path, raw, readback.format, hdrMode, hdrSourcePeakNits);

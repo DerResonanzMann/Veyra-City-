@@ -9,6 +9,7 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace veyra::engine {
 // The present list uses one scissored triangle and packed glyph constants.
@@ -26,8 +27,9 @@ public:
             return value&&std::isfinite(*value)&&*value>0
                 ? std::format("{:.1f}",std::min(*value,9999.9)) : std::string("--");
         };
-        const auto subText="SUB "+rate(submitFps),outText="OUT "+rate(scanoutFps),lowText="1% LOW "+rate(scanoutLow);
-        if(rows_[0]!=subText||rows_[1]!=outText||rows_[2]!=lowText){rows_={subText,outText,lowText};layoutDirty_=true;}
+        // Veyra City [154]: only the values; labels and separators are added in layout().
+        const std::array<std::string,3> values{rate(submitFps),rate(scanoutFps),rate(scanoutLow)};
+        if(values!=rows_){rows_=values;layoutDirty_=true;}
     }
     void update(std::optional<double> fps,std::optional<double> low) {
         update(fps,fps,low);
@@ -47,11 +49,13 @@ public:
         pipeline::makeSrv(device,nullptr,DXGI_FORMAT_R8G8B8A8_UNORM,pass_.heap->GetCPUDescriptorHandleForHeapStart());
         constants_[3]=std::bit_cast<uint32_t>(format==DXGI_FORMAT_R10G10B10A2_UNORM?0.58f:
                       format==DXGI_FORMAT_R16G16B16A16_FLOAT?2.5f:0.96f);
+        linear_=format==DXGI_FORMAT_R16G16B16A16_FLOAT;
+        layoutDirty_=true;
         return true;
     }
     void draw(ID3D12GraphicsCommandList* list,D3D12_CPU_DESCRIPTOR_HANDLE target,
               unsigned width,unsigned height,int corner) {
-        if(corner<0||width<96||height<40||!pass_.pso)return;
+        if(corner<0||width<320||height<120||!pass_.pso)return;
         if(layoutDirty_||width!=width_||height!=height_||corner!=corner_)
             layout(width,height,corner);
         list->OMSetRenderTargets(1,&target,FALSE,nullptr);
@@ -94,31 +98,43 @@ private:
         default:  return {};
         }
     }
+    // Veyra City [154]: one row - "SUB 93.0 | OUT 90.0 | 1% LOW 85.2" - labels dimmer in the accent colour,
+    // thin lines between the groups, on a rounded panel (FullscreenFrameStats.hlsl).
     void layout(unsigned width,unsigned height,int corner) {
-        const LONG scale=std::clamp<LONG>(LONG(height)/540,1,std::min<LONG>(6,LONG(width)/80));
-        const LONG padding=3*scale,margin=7*scale;
-        const LONG maxLen=LONG(std::max({rows_[0].size(),rows_[1].size(),rows_[2].size()}));
-        const LONG w=LONG(4*maxLen-1)*scale+2*padding;
-        const LONG h=19*scale+2*padding;
+        struct Slot{char ch;bool label;bool separator;};
+        std::vector<Slot> slots;
+        const auto add=[&](const std::string& text,bool label){for(char ch:text)slots.push_back({ch,label,false});};
+        const auto separator=[&]{slots.push_back({' ',false,false});slots.push_back({'|',false,true});slots.push_back({' ',false,false});};
+        add("SUB ",true);add(rows_[0],false);separator();
+        add("OUT ",true);add(rows_[1],false);separator();
+        add("1% LOW ",true);add(rows_[2],false);
+        if(slots.size()>40)slots.resize(40);
+        const LONG chars=LONG(slots.size());
+        LONG scale=std::clamp<LONG>(LONG(height)/620,2,5);   // [155]: etwas kleiner
+        while(scale>1&&(4*chars+5)*scale+16>LONG(width))--scale;
+        const LONG margin=7*scale;
+        const LONG w=(4*chars-1+6)*scale;
+        const LONG h=11*scale;
         const LONG left=(corner&1)?LONG(width)-margin-w:margin;
         const LONG top=(corner&2)?LONG(height)-margin-h:margin;
         panel_={left,top,left+w,top+h};
-        constants_[0]=unsigned(left);constants_[1]=unsigned(top);constants_[2]=unsigned(scale);
+        constants_[0]=unsigned(left);constants_[1]=unsigned(top);
+        constants_[2]=unsigned(scale)|(linear_?0x100u:0u)|(unsigned(w)<<16);
         std::fill(constants_.begin()+4,constants_.end(),0u);
-        for(unsigned line=0;line<rows_.size();++line) {
-            const auto& text=rows_[line];
-            const size_t limit=line==2?13u:12u;
-            for(size_t character=0;character<text.size()&&character<limit;++character) {
-                const auto bits=glyph(text[character]);
-                uint32_t packed=0;
+        for(size_t index=0;index<slots.size();++index) {
+            uint32_t packed=0;
+            if(slots[index].separator)packed=0xFFFFu;
+            else {
+                const auto bits=glyph(slots[index].ch);
                 for(unsigned row=0;row<bits.size();++row)packed|=bits[row]<<(row*3);
-                const size_t index=line*12+character;
-                constants_[4+index/2]|=packed<<((index%2)*16);
+                if(slots[index].label&&packed)packed|=0x8000u;
             }
+            constants_[4+index/2]|=packed<<((index%2)*16);
         }
         width_=width;height_=height;corner_=corner;layoutDirty_=false;
     }
-    std::array<std::string,3> rows_{"SUB --","OUT --","1% LOW --"};
+    std::array<std::string,3> rows_{"--","--","--"};   // the three values (submit, scanout, 1% low)
+    bool linear_=false;
     std::array<uint32_t,24> constants_{};
     D3D12_RECT panel_{};
     pipeline::GraphicsPass pass_;

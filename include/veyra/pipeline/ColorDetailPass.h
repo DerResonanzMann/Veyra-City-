@@ -35,12 +35,17 @@ public:
         s.dehaze = std::clamp(s.dehaze * k, -100.0f, 100.0f);
         s.sharpen *= k;
         s.bloom *= k;
+        // Veyra City [152]: Explosionslicht gehört zu Linse & Lichter (15) und hat einen eigenen Haken; nicht mit k skaliert.
+        auto& fire = s.lens[std::size_t(engine::LensFireLight)];
+        if (off(15) || s.lens[std::size_t(engine::LensFireOn)] < 0.5f || !std::isfinite(fire)) fire = 0;
+        fire = std::clamp(fire, 0.0f, 100.0f);
         return s;
     }
     static bool wanted(const engine::ColorSettings& in) {
         const auto settings = effective(in);
         return settings.enabled && (settings.texture != 0 || settings.clarity != 0 || settings.dehaze != 0 ||
-                                    settings.sharpen != 0 || settings.bloom != 0);   // Veyra City
+                                    settings.sharpen != 0 || settings.bloom != 0 ||
+                                    settings.lens[std::size_t(engine::LensFireLight)] > 0);   // Veyra City
     }
     // `target` is an RGBA16F texture the grade just wrote; it is read and
     // rewritten in place. `hdrWorking` selects scRGB working units.
@@ -52,6 +57,7 @@ private:
     bool prepare(ID3D12Device* device, ID3D12Resource* target);
     ComputePass reduce_, blur_, apply_;
     ComPtr<ID3D12Resource> copy_, lowA_, lowB_;
+    ComPtr<ID3D12Resource> glowA_, glowB_;   // Veyra City [152]: Farbe des Bloom-Lichts (rgb) und Explosionslicht (a)
     ID3D12Resource* target_ = nullptr;
     uint32_t width_ = 0, height_ = 0, lowWidth_ = 0, lowHeight_ = 0, block_ = 8;
     bool failed_ = false;   // one log line, then no retries until close()

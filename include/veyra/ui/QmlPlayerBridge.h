@@ -312,6 +312,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool replayEnabled READ replayEnabled NOTIFY preferencesChanged)
     Q_PROPERTY(int replaySeconds READ replaySeconds NOTIFY preferencesChanged)
     Q_PROPERTY(QVariantMap replayState READ replayState NOTIFY replayChanged)
+    // Veyra City: GIF aus der Sofortwiederholung (busy, stage, path, error).
+    Q_PROPERTY(QVariantMap gifState READ gifState NOTIFY gifChanged)
     Q_PROPERTY(QString dataDirectory READ dataDirectory CONSTANT)
     // Rebindable shortcuts: action -> key sequence text (defaults merged in).
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY preferencesChanged)
@@ -1547,6 +1549,12 @@ public:
     Q_INVOKABLE void setCompareStyle(bool horizontal, bool line);
     Q_INVOKABLE void setCompareAngle(double degrees);
     Q_INVOKABLE void setCompareLabels(int style);   // Veyra City: Beschriftung beider Seiten (0 = aus)
+    // Veyra City: Hochformat-Rahmen 9:16 - Lage im Video-Host (Anteile x0, y0, x1, y1; leer = nicht zu sehen)
+    // und Verschieben per Maus (hostDx = Anteil der Host-Breite; done = loslassen, Lage wird gespeichert).
+    Q_INVOKABLE QVariantList verticalFrameHostRect();
+    Q_INVOKABLE QVariantList verticalCropRange();   // Veyra City: 9:16-Ausschnitt als [links, rechts] (Anteil der Bildbreite)
+    Q_INVOKABLE void moveVerticalFrame(double hostDx, bool done);
+    Q_INVOKABLE void centerVerticalFrame();   // Ausschnitt zurueck in die Mitte
     Q_INVOKABLE void setCompareSplitAtPoint(double hostFractionX, double hostFractionY);
     Q_INVOKABLE void resumeLastSource();
     void autoResumeLastSource(bool allowCapture);
@@ -1740,6 +1748,8 @@ public:
     Q_INVOKABLE void openRecordingDirectory();
     // Writes what the replay buffer holds now (source as for recording).
     Q_INVOKABLE bool saveReplay(const QString& source = QString());
+    // Veyra City: speichert die letzten gifSeconds der Sofortwiederholung als GIF (im Hintergrund).
+    Q_INVOKABLE bool saveGif(const QString& source = QString());
     void attachLocalCaptureControl(PlaybackServer& server);
     bool localCaptureControlAvailable() const;
     bool localCaptureControlEnabled() const;
@@ -1764,6 +1774,7 @@ public:
     bool replayEnabled() const;
     int replaySeconds() const;
     QVariantMap replayState() const;
+    QVariantMap gifState() const;
     Q_INVOKABLE void chooseExportPath();
     // The export target without the dialog (the dialog's result, or --export-out in a test).
     void setExportPath(const QString& path);
@@ -1871,6 +1882,7 @@ signals:
     void localCaptureControlChanged();
     void virtualCameraChanged();
     void replayChanged();
+    void gifChanged();
     void microphoneDevicesChanged();
     void colourLibraryChanged();
     // Emitted only when structural/media state changes (never 60 Hz frame ticks).
@@ -1937,6 +1949,11 @@ private:
     QJsonObject localCaptureControlState() const;
     void syncReplay();
     void pollReplay();
+    void pollGif();
+    void updateVerticalFrame();
+    float verticalCenterValue() const;
+    QVariantList verticalFrameTargets() const;   // je gezeigtem Rahmen {Ziel 0/1/2, hochkant}
+    void setGifState(bool busy, const QString& stage, const QString& path, const QString& error);
     // DLAA anti-aliasing needs the DLSS SR runtime and adapter; false (with a notice) otherwise.
     bool dlaaAllowed();
     // 抖音直播伴侣 running (gfx/PresentationHooks.h): Realtime GPU priority is capped at

@@ -28,6 +28,7 @@ VPage {
     signal requestFullscreen()
     signal requestGuide()
     signal requestDiagnostics()
+    signal requestCityTour()   // Veyra City [138]: Einführungs-Tour (Main.qml)
     signal requestSettingsSection(string sec)
     signal requestNrTuning(int nodeIndex, string initialTab)
     property bool controllerPanelAvailable: false
@@ -40,17 +41,72 @@ VPage {
     property bool playlistActionEnabled: true
     function saveOnboardingView() {
         return { tab: tab, scroll: inspFlick.contentY, fgOpen: fgCard.open,
-                 flowOpen: fgFlowGroup.expanded }
+                 flowOpen: fgFlowGroup.expanded, compareMode: veyra.compareMode, split: veyra.compareSplit }
     }
-    function restoreOnboardingView(view) {
+    function restoreOnboardingView(view, finished) {
+        onboardingSweep.stop()
+        onboardingCloseMenu()
+        // Veyra City [145]: auf- und zugeklappte Bereiche wieder so, wie sie vorher waren.
+        for (const k in onboardingPrefs) if (veyra.preferences[k] !== onboardingPrefs[k]) veyra.setPreference(k, onboardingPrefs[k])
+        onboardingPrefs = ({})
         fgCard.open = view.fgOpen
         fgFlowGroup.expanded = view.flowOpen
+        if (finished === true) {
+            // Mit "Fertig" beendet: Pro-Modus, Reiter GTA VI oben beim Vergleich, Vergleich an (Linie in der Mitte).
+            if (veyra.compareMode !== 2) veyra.compareMode = 2
+            veyra.setCompareSplit(0.5)
+            tab = "gta"
+            inspFlick.contentY = inspFlick.originY
+            return
+        }
+        if (view.compareMode !== undefined && veyra.compareMode !== view.compareMode) veyra.compareMode = view.compareMode
+        if (view.split !== undefined) veyra.setCompareSplit(view.split)
         tab = view.tab
         inspFlick.contentY = view.scroll
+    }
+    // Veyra City [145]: Einstellungen, die die Kurzanleitung zum Zeigen umstellt (auf-/zugeklappt), mit
+    // ihrem vorherigen Wert - beim Schließen wieder zurück.
+    property var onboardingPrefs: ({})
+    function onboardingPrefDefault(k) { return k.startsWith("gtaFold_") || k === "gtaOpenExperimental" || k === "gtaOpenComic" ? false : true }
+    // Veyra City [145]: das Menü, das die Kurzanleitung gerade aufgeklappt zeigt (Leiste oben).
+    property Item onboardingMenu: null
+    function onboardingCloseMenu() {
+        if (onboardingMenu) onboardingMenu.tourMenu(false)
+        onboardingMenu = null
+    }
+    // Veyra City [144]: Vorführung des Vergleichs während der Kurzanleitung - Teilen an, die Linie wandert.
+    Timer {
+        id: onboardingSweep
+        interval: 33
+        repeat: true
+        property real t: 0
+        onTriggered: {
+            t += interval / 1000
+            veyra.setCompareSplit(0.5 + 0.32 * Math.sin(t * 1.6))
+        }
     }
     function showOnboardingStep(step) {
         const changedTab = tab !== step.tab
         tab = step.tab
+        // Veyra City [144]: Karten und Gruppen aufklappen, die der Schritt zeigt (step.prefs), und beim
+        // Vergleich die Vorführung starten (step.compare).
+        if (step.prefs) for (const k in step.prefs) {
+            const cur = veyra.preferences[k] !== undefined ? veyra.preferences[k] : onboardingPrefDefault(k)
+            if (!(k in onboardingPrefs)) { const saved = onboardingPrefs; saved[k] = cur; onboardingPrefs = saved }
+            if (cur !== step.prefs[k]) veyra.setPreference(k, step.prefs[k])
+        }
+        // [145]: Menüs der Leiste kurz aufgeklappt zeigen (step.menu).
+        const menuItem = step.menu ? onboardingFind(step.menu) : null
+        if (menuItem !== onboardingMenu) {
+            onboardingCloseMenu()
+            if (menuItem && menuItem.tourMenu) { onboardingMenu = menuItem; Qt.callLater(() => { if (root.onboardingMenu === menuItem) menuItem.tourMenu(true) }) }
+        }
+        if (step.compare) {
+            if (veyra.compareMode !== 2) veyra.compareMode = 2
+            if (!onboardingSweep.running) onboardingSweep.start()
+        } else if (onboardingSweep.running) {
+            onboardingSweep.stop()
+        }
         if (step.target === "fg" || step.target === "dedup") fgCard.open = true
         if (step.target === "dedup") fgFlowGroup.expanded = true
         if (changedTab || step.target === "fg") inspFlick.contentY = inspFlick.originY
@@ -58,7 +114,64 @@ VPage {
         if (step.target === "fg" || step.target === "dedup")
             Qt.callLater(() => { inspFlick.contentY = Math.max(0, Math.min(fgCol.y - 4, Math.max(0, inspFlick.contentHeight - inspFlick.height))) })
     }
+    // Veyra City [144]: Ziele der Kurzanleitung über ihren Namen finden (einmal gesucht, dann gemerkt):
+    //   name          objectName
+    //   label:X       Zeile (VRow) mit dem Namen X       text:X   Text X        sub:X   Zwischenüberschrift X
+    //   row:name      die Zeile (VRow), in der das Element sitzt
+    //   ...^          je ^ eine Ebene höher (z. B. die ganze Zeile mit Haken, Regler und Pfeil)
+    property var onboardingCache: ({})
+    function onboardingFind(key) {
+        const cached = onboardingCache[key]
+        if (cached && cached.parent) return cached
+        let k = key, up = 0, row = false, mode = "name"
+        while (k.endsWith("^")) { ++up; k = k.slice(0, -1) }
+        if (k.startsWith("row:")) { row = true; k = k.slice(4) }
+        if (k.startsWith("label:")) { mode = "label"; k = qsTr(k.slice(6)) }
+        else if (k.startsWith("text:")) { mode = "text"; k = qsTr(k.slice(5)) }
+        else if (k.startsWith("sub:")) { mode = "sub"; k = qsTr(k.slice(4)) }
+        const match = item => mode === "label" ? (item.isRow === true && item.label === k)
+                            : mode === "text" ? (item.text === k && item.font !== undefined && item.isRow === undefined)
+                            : mode === "sub" ? (item.citySubHeadMarker === true && item.title === k)
+                            : item.objectName === k
+        const find = item => {
+            if (!item) return null
+            if (match(item)) return item
+            const kids = item.children || []
+            for (let i = 0; i < kids.length; ++i) { const r = find(kids[i]); if (r) return r }
+            return null
+        }
+        let it = find(root)
+        if (it && row) { let p = it; while (p && p.isRow !== true) p = p.parent; if (p) it = p }
+        for (let i = 0; i < up && it; ++i) it = it.parent
+        if (it) onboardingCache[key] = it
+        return it
+    }
+    function inBody(item) {
+        for (let p = item; p; p = p.parent) if (p === body) return true
+        return false
+    }
     function onboardingTarget(key) {
+        if (key === "gta-sections") return { item: gtaStrip }
+        if (key === "video") return { item: videoArea }
+        // [145]: das gerade gezeigte Menü der Leiste.
+        if (key === "menu:open") return { item: onboardingMenu ? onboardingMenu.tourMenuItem : null }
+        // [145]: group:schalter - die ganze Effekt-Gruppe: Kopfzeile mit dem Schalter und alles darunter.
+        if (key.startsWith("group:")) {
+            const sw = onboardingFind(key.slice(6))
+            const head = sw ? sw.parent : null
+            if (!head) return null
+            const kids = head.parent ? head.parent.children : []
+            let bodyItem = null
+            for (let i = 0, seen = false; i < kids.length; ++i) {
+                if (kids[i] === head) { seen = true; continue }
+                if (seen && kids[i].visible && kids[i].height > 2) { bodyItem = kids[i]; break }
+            }
+            return { item: head, viewport: inspFlick, also: bodyItem ? [bodyItem] : [] }
+        }
+        if (key.startsWith("gta-") || key.startsWith("pro-") || key.indexOf(":") > 0) {
+            const it = onboardingFind(key)
+            return it ? { item: it, viewport: inBody(it) ? inspFlick : null } : null
+        }
         if (key === "fg") return { item: insp }
         if (key === "timing") return { item: meters }
         const items = { "sr": srCard.headerItem, "nr": nrStage.headerItem,
@@ -189,6 +302,24 @@ VPage {
     // Shared with the node page as ProPage.PerfOrb.
     // Veyra City: Platzhalter-Karte im Reiter GTA VI.
     // Veyra City: kleiner Pfeil-Knopf neben einem Symbol - klappt eine Auswahl auf (Auflösung, Länge).
+    // Veyra City [153]: im Vollbild zeigt Main.qml die Aufnahme-Leiste (die Mitte des Kopfs: Screenshot,
+    // Aufnahme, Sofortwiederholung, GIF …) in einem eigenen Fenster über dem Video. hostCaptureBar(fläche)
+    // hängt die Leiste dorthin, hostCaptureBar(null) zurück in den Kopf (mit ihren alten Bindungen).
+    readonly property Item captureBar: centerActions
+    function hostCaptureBar(host) {
+        if (host) {
+            if (centerActions.parent === host) return
+            centerActions.parent = host
+            centerActions.x = 12
+            centerActions.y = Math.round((host.height - centerActions.height) / 2)
+        } else if (centerActions.parent !== head) {
+            centerActions.parent = head
+            centerActions.y = Qt.binding(() => head.compact ? 40 : 0)
+            centerActions.x = Qt.binding(() => head.compact ? 0
+                : Math.max(sourceInfo.minimumNeeded, Math.min((head.width - centerActions.implicitWidth) / 2,
+                                                              actionViewport.x - centerActions.implicitWidth - 16)))
+        }
+    }
     component MiniDrop: Rectangle {
         id: md
         property string tip: ""
@@ -199,15 +330,44 @@ VPage {
         property string extraTitle: ""
         property var extraOptions: []
         property string extraCurrent: ""
+        // Veyra City: optionale dritte Gruppe (z. B. GIF-Bildrate); erscheint nicht im Knopf-Text.
+        property string extra2Title: ""
+        property var extra2Options: []
+        property string extra2Current: ""
+        // Veyra City: optionale vierte Gruppe (z. B. GIF-Format 16:9 / 9:16) und ein Zusatz im Knopf-Text.
+        property string extra3Title: ""
+        property var extra3Options: []
+        property string extra3Current: ""
+        property string labelSuffix: ""
+        // Veyra City: Schalter und Aktionen am Ende des Menüs ([{ id, label, checked }]; checked fehlt = Aktion).
+        property string togglesTitle: ""
+        property var toggles: []
+        signal toggledItem(string id)
         signal picked(string id)
         signal pickedExtra(string id)
+        signal pickedExtra2(string id)
+        signal pickedExtra3(string id)
+        // Veyra City [145]: die Kurzanleitung zeigt das Menü aufgeklappt (über ihrer Abdunklung).
+        readonly property Item tourMenuItem: mdMenu.visible ? mdMenu.contentItem : null
+        // [149]: solange die Anleitung das Menü zeigt, schließt es sich nicht bei einem Klick daneben - sonst
+        // fing das Menü den Klick auf "Weiter" ab (es schloss sich, die Anleitung blieb beim selben Schritt).
+        function tourMenu(on) {
+            if (on) { mdMenu.z = 1200; mdMenu.closePolicy = Popup.NoAutoClose; mdMenu.openAt(md, "down") }
+            else { if (mdMenu.visible) mdMenu.close(); mdMenu.z = 0; mdMenu.closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutside }
+        }
+        function withToggles(list) {
+            if (!md.toggles.length) return list
+            const head = md.togglesTitle.length ? [{ sep: true }, { head: md.togglesTitle }] : [{ sep: true }]
+            return list.concat(head).concat(md.toggles.map(t => ({ label: t.label, checked: t.checked === true, group: 9, id: t.id })))
+        }
         // Veyra City: zeigt die gewählte Einstellung direkt im Knopf (z. B. "1080p · 30 fps").
         readonly property string currentLabel: {
             const o = md.options.find(x => x.id === md.current)
             const e = md.extraOptions.find(x => x.id === md.extraCurrent)
             const a = o ? (o.short || o.label) : ""
             const b = e && md.extraCurrent !== "0" ? (e.short || e.label) : ""
-            return b.length ? a + " · " + b : a
+            const ab = b.length ? a + " · " + b : a
+            return md.labelSuffix.length ? ab + " · " + md.labelSuffix : ab
         }
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredWidth: mdRow.implicitWidth + 14
@@ -240,13 +400,23 @@ VPage {
             title: md.title
             items: {
                 const main = md.options.map(o => ({ label: o.label, checked: o.id === md.current, group: 0, id: o.id }))
-                if (!md.extraOptions.length) return main
-                return main.concat([{ sep: true }, { head: md.extraTitle }])
+                if (!md.extraOptions.length) return md.withToggles(main)
+                const two = main.concat([{ sep: true }, { head: md.extraTitle }])
                            .concat(md.extraOptions.map(o => ({ label: o.label, checked: o.id === md.extraCurrent, group: 1, id: o.id })))
+                if (!md.extra2Options.length) return md.withToggles(two)
+                const three = two.concat([{ sep: true }, { head: md.extra2Title }])
+                          .concat(md.extra2Options.map(o => ({ label: o.label, checked: o.id === md.extra2Current, group: 2, id: o.id })))
+                const four = !md.extra3Options.length ? three
+                           : three.concat([{ sep: true }, { head: md.extra3Title }])
+                                  .concat(md.extra3Options.map(o => ({ label: o.label, checked: o.id === md.extra3Current, group: 3, id: o.id })))
+                return md.withToggles(four)
             }
             onPicked: (i, o) => {
                 if (!o || o.id === undefined) return
-                if (o.group === 1) md.pickedExtra(o.id)
+                if (o.group === 9) md.toggledItem(o.id)
+                else if (o.group === 3) md.pickedExtra3(o.id)
+                else if (o.group === 2) md.pickedExtra2(o.id)
+                else if (o.group === 1) md.pickedExtra(o.id)
                 else md.picked(o.id)
             }
         }
@@ -255,6 +425,104 @@ VPage {
     readonly property var cityResolutions: [{ id: "0", label: qsTr("Original") }, { id: "480", label: "480p" }, { id: "720", label: "720p" },
                                             { id: "900", label: "900p" }, { id: "1080", label: "1080p" },
                                             { id: "1440", label: "1440p" }, { id: "2160", label: "4K (2160p)" }]
+    // Veyra City: GIF aus der Sofortwiederholung - Laenge, Groesse und Bildrate (gespeichert).
+    readonly property int gifSeconds: Math.max(3, Math.min(10, Number(veyra.preferences.gifSeconds || 5)))
+    readonly property int gifHeight: Number(veyra.preferences.gifHeight || 480)
+    readonly property int gifFps: Number(veyra.preferences.gifFps || 15)
+    // Der Vergleich (gtaSplit) meldet, ob die Linie gerade passend zum GIF laeuft. Dann wartet ein Klick
+    // auf GIF, bis die Linie mitten in ihrer Vorher-Pause steht - so beginnt und endet das GIF dort.
+    property bool gifLoopActive: false
+    property bool gifLoopWaiting: false
+    function requestGif() {
+        if (gifLoopWaiting) { gifLoopWaiting = false; gifWaitTimeout.stop(); veyra.saveGif("pro-button-now"); return }
+        if (gifLoopActive) { gifLoopWaiting = true; gifWaitTimeout.restart(); return }
+        veyra.saveGif("pro-button")
+    }
+    function startLoopGif() { gifLoopWaiting = false; gifWaitTimeout.stop(); veyra.saveGif("pro-loop") }
+    onGifLoopActiveChanged: if (!gifLoopActive && gifLoopWaiting) startLoopGif()
+    // Sicherheitsnetz: spaetestens nach zwei Durchgaengen wird gespeichert.
+    Timer { id: gifWaitTimeout; interval: (root.gifSeconds * 2 + 2) * 1000; onTriggered: if (root.gifLoopWaiting) root.startLoopGif() }
+    // Veyra City: Format quer/hoch - unabhängig von der Auflösung (hoch: die Auflösung ist die kurze Seite,
+    // 4K hoch = 2160×3840). Gilt für Aufnahme/Sofortwiederholung, Screenshot und GIF.
+    readonly property var cityFormats: [{ id: "h", label: qsTr("16:9 Querformat"), short: "16:9" },
+                                        { id: "v", label: qsTr("9:16 Hochformat (Shorts, TikTok, Reels)"), short: "9:16" }]
+    readonly property bool verticalFrameOn: veyra.preferences.verticalFrame === true
+    // Rahmen im Bild je Ziel und "Ausschnitt in die Mitte" am Ende der Auflösungs-Menüs.
+    function frameToggles(key, fallback) {
+        return [{ id: "center", label: qsTr("Hochformat-Ausschnitt in die Mitte") }]
+    }
+    function frameToggle(key, fallback, id) {
+        if (id === "center") { veyra.centerVerticalFrame(); return }
+        const on = veyra.preferences[key] === undefined ? fallback : veyra.preferences[key] === true
+        veyra.setPreference(key, !on)
+        if (!on && !root.verticalFrameOn) veyra.setPreference("verticalFrame", true)
+    }
+    // Veyra City: senkrechte Trennlinie zwischen den Bereichen der Kopfzeile
+    // (Ansicht | Screenshot | Aufnahme | Sofortwiederholung | GIF & Format | virtuelle Kamera).
+    component HeadSep: Rectangle {
+        Layout.alignment: Qt.AlignVCenter
+        Layout.leftMargin: 4
+        Layout.rightMargin: 4
+        implicitWidth: 2
+        implicitHeight: 26
+        radius: 1
+        color: Theme.tint(0.5)
+    }
+    // Veyra City: Rahmen-Symbol am Ende der Gruppen Screenshot, Aufnahme und GIF - zeigt/versteckt den Rahmen
+    // dieses Ziels im Bild (leuchtet, solange er zu sehen ist). Das Symbol bei Liste/Knoten schaltet alle aus/an.
+    component FrameToggle: VButton {
+        property string key: ""
+        property bool fallback: false
+        property string what: ""
+        readonly property bool targetOn: veyra.preferences[key] === undefined ? fallback : veyra.preferences[key] === true
+        readonly property bool shown: root.verticalFrameOn && targetOn
+        iconName: "scan"
+        text: ""
+        icon: true
+        primary: shown
+        tip: shown ? qsTr("Rahmen für %1 ausblenden").arg(what) : qsTr("Rahmen für %1 im Bild zeigen").arg(what)
+        Accessible.name: tip
+        onClicked: {
+            if (shown) { veyra.setPreference(key, false); return }
+            veyra.setPreference(key, true)
+            if (!root.verticalFrameOn) veyra.setPreference("verticalFrame", true)
+        }
+    }
+    // Veyra City: Quer-/Hochformat direkt umschalten (vor dem Rahmen-Symbol jeder Gruppe). Das Symbol zeigt
+    // das aktuelle Format als kleines Rechteck - liegend = 16:9, stehend = 9:16 (leuchtet im Hochformat).
+    component OrientToggle: Rectangle {
+        id: ot
+        property string key: ""
+        property string what: ""
+        readonly property bool vertical: veyra.preferences[key] === true
+        Layout.alignment: Qt.AlignVCenter
+        implicitWidth: Theme.ctlHeight
+        implicitHeight: Theme.ctlHeight
+        radius: Theme.rCtl
+        color: ot.vertical ? Theme.accent : (otHover.hovered ? Theme.card3 : Theme.card2)
+        border.width: ot.vertical ? 0 : 1
+        border.color: otHover.hovered ? Theme.tint(0.22) : Theme.stroke2
+        scale: otTap.pressed ? 0.95 : 1.0
+        Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+        Rectangle {
+            anchors.centerIn: parent
+            width: ot.vertical ? 10 : 17
+            height: ot.vertical ? 17 : 10
+            radius: 2
+            color: "transparent"
+            border.width: 2
+            border.color: ot.vertical ? Theme.accentInk : Theme.t1
+            Behavior on width { NumberAnimation { duration: Theme.d(Theme.durFast) } }
+            Behavior on height { NumberAnimation { duration: Theme.d(Theme.durFast) } }
+        }
+        HoverHandler { id: otHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { id: otTap; gesturePolicy: TapHandler.WithinBounds; onTapped: veyra.setPreference(ot.key, !ot.vertical) }
+        ToolTip.visible: otHover.hovered
+        ToolTip.text: ot.vertical ? qsTr("%1: Hochformat 9:16 – klicken für Querformat 16:9").arg(ot.what)
+                                  : qsTr("%1: Querformat 16:9 – klicken für Hochformat 9:16 (Shorts, TikTok, Reels)").arg(ot.what)
+        Accessible.name: ToolTip.text
+        Accessible.role: Accessible.Button
+    }
     component GtaSoon: Rectangle {
         id: soon
         property string glyph: "palette"
@@ -327,6 +595,7 @@ VPage {
     // Veyra City: kleine Zwischenüberschrift in einer Karte (Titel, Hinweis, Linie).
     component CitySubHead: ColumnLayout {
         id: subHead
+        readonly property bool citySubHeadMarker: true
         property string title: ""
         property string hint: ""
         Layout.fillWidth: true
@@ -364,6 +633,9 @@ VPage {
         spacing: 8
         EffectCheck {
             visible: fxl.hasCheck
+            // Veyra City: Name oben, Regler darunter - Haken und Pfeil stehen auf Höhe des Namens.
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 6
             checked: fxl.hasToggle ? fxl.toggleOn : (fxl.looks ? !fxl.looks.isOff(fxl.ownBit) : true)
             dimmed: fxl.groupOff || (fxl.spec.alsoOn !== undefined && !fxl.spec.alsoOn)
             tip: fxl.spec.label || ""
@@ -372,12 +644,13 @@ VPage {
                 else fxl.looks.setOn(fxl.ownBit, on)
             }
         }
-        Item { visible: !fxl.hasCheck; implicitWidth: 16; implicitHeight: 16 }
+        Item { visible: !fxl.hasCheck; implicitWidth: 16; implicitHeight: 16; Layout.alignment: Qt.AlignTop }
         VRow {
             objectName: "gta-lens-" + (fxl.spec.key || "")
             Layout.fillWidth: true
             label: fxl.spec.label || ""
             hint: fxl.spec.tip || ""
+            bullet: !!fxl.spec.under   // Veyra City: Feinregler mit Stern davor
             value: fxl.current.toFixed(fxl.spec.whole ? 0 : 2)
             enabled: !fxl.spec.base || (fxl.looks !== null && fxl.looks.fxValue(fxl.spec.base) > 0)
             opacity: enabled && fxl.on ? 1 : 0.45
@@ -386,7 +659,9 @@ VPage {
                 from: fxl.spec.from !== undefined ? fxl.spec.from : 0
                 to: fxl.spec.to !== undefined ? fxl.spec.to : 1
                 stepSize: fxl.spec.whole ? (fxl.spec.step || 1) : 0
-                inputMax: fxl.spec.inputMax !== undefined ? fxl.spec.inputMax : NaN
+                // [149]: ohne eigene Angabe darf man bis 100 eintippen (das Programm begrenzt auf den echten
+                // Bereich des Effekts) - neue Regler müssen das nicht mehr einzeln bekommen.
+                inputMax: fxl.spec.inputMax !== undefined ? fxl.spec.inputMax : (fxl.spec.whole ? NaN : 100)
                 center: from < 0; showCenterFill: from < 0
                 value: fxl.current
                 resettable: true; defaultValue: fxl.looks ? fxl.looks.fxDefault(fxl.spec.key) : 0
@@ -404,7 +679,8 @@ VPage {
             property bool flash: false
             readonly property bool active: fxl.spec.pulse ? testPill.flash : (fxl.looks !== null && !!fxl.spec.test && fxl.looks.fxValue(fxl.spec.test) > 0.5)
             Timer { id: pillFlash; interval: 160; onTriggered: testPill.flash = false }
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 4
             implicitWidth: testLabel.implicitWidth + 14; implicitHeight: 20; radius: 10
             color: testPill.active ? Theme.accent : (testHover.hovered ? Theme.tint(0.12) : "transparent")
             border.width: 1
@@ -432,11 +708,32 @@ VPage {
         }
         CollapseBox {
             visible: !!fxl.spec.sub
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 3
             open: fxl.subOpen
             onClicked: veyra.setPreference("gtaOpenFx_" + fxl.spec.sub, !fxl.subOpen)
         }
         Item { visible: !fxl.spec.sub; implicitWidth: 22; implicitHeight: 22 }
+    }
+    // Veyra City [149]: Tastenkürzel klein oben rechts an einem Knopf der Leiste (Screenshot, Aufnahme,
+    // Sofortwiederholung, GIF). Ohne Taste unsichtbar.
+    component KeyBadge: Rectangle {
+        id: keyBadge
+        property string key: ""
+        visible: key !== ""
+        z: 3
+        anchors.right: parent.right; anchors.top: parent.top
+        anchors.rightMargin: -5; anchors.topMargin: -5
+        height: 13; width: Math.max(15, keyBadgeText.implicitWidth + 6); radius: 4
+        color: Theme.dialog
+        border.width: 1; border.color: Theme.accent
+        Text {
+            id: keyBadgeText
+            anchors.centerIn: parent
+            text: keyBadge.key
+            color: Theme.t1
+            font.family: Theme.fontUi; font.pixelSize: 8; font.weight: Font.DemiBold
+        }
     }
     // Veyra City: Farben der GPU-Stufen - jede Stufe eine eigene, klar unterscheidbare Farbe.
     readonly property var cityStageColors: ["#9B7BFF", "#E2559C", "#3FD0C9", "#F39A52", "#4D8DFF", "#F5D04A", "#8A8FA3", "#5ADC82", "#FF5F5F", "#F2F2F7"]
@@ -844,6 +1141,10 @@ VPage {
             + (actionMetrics.advanceWidth(qsTr("虚拟摄像机")) + 6 + 34)
             + (actionMetrics.advanceWidth(qsTr("即时回放")) + 6 + 34)
             + (veyra.replayEnabled ? (25 + 24 + actionMetrics.advanceWidth(replayBtn.text) + 8) : 0)
+            + (25 + 24 + actionMetrics.advanceWidth("GIF …") + 8) + (actionMetrics.advanceWidth("10 s · 1080p · 9:16") + 40)
+            + Theme.ctlHeight + 8
+            + 7 * (Theme.ctlHeight + 8)
+            + 5 * (2 + 8 + 8)
             + 32 + (root.controllerPanelAvailable ? 40 : 0) + 32
             + (25 + 24 + actionMetrics.advanceWidth(qsTr("自动配置")))
             + (68 + Math.min(180, actionMetrics.advanceWidth(presetBtn.text)))
@@ -1061,25 +1362,20 @@ VPage {
                     switchDialog.open()
                 }
             }
+            // Veyra City: Hochformat-Rahmen 9:16 im Bild zeigen (außen abgedunkelt; im Rahmen ziehen = verschieben).
             VButton {
-                id: screenshotButton
-                objectName: "pro-screenshot"
-                iconName: "camera"
+                id: verticalFrameButton
+                objectName: "pro-vertical-frame"
+                iconName: "scan"
                 text: ""
                 icon: true
-                // Veyra City: the hotkey is shown in the tooltip.
-                tip: qsTr("Screenshot speichern") + " · " + (veyra.shortcuts.screenshot || qsTr("keine Taste"))
-                Accessible.name: screenshotButton.tip
-                onClicked: veyra.takeScreenshot()
+                primary: root.verticalFrameOn
+                tip: root.verticalFrameOn ? qsTr("Alle Rahmen im Bild ausblenden")
+                                          : qsTr("Rahmen im Bild zeigen – welche, schaltest du mit dem Rahmen-Symbol am Ende jeder Gruppe. Hochformat: im Rahmen ziehen verschiebt (rastet in der Mitte ein), Doppelklick setzt in die Mitte")
+                Accessible.name: tip
+                onClicked: veyra.setPreference("verticalFrame", !root.verticalFrameOn)
             }
-            MiniDrop {
-                objectName: "pro-screenshot-resolution"
-                title: qsTr("Screenshot-Auflösung")
-                tip: qsTr("Screenshot-Auflösung")
-                options: root.cityResolutions
-                current: String(veyra.preferences.screenshotHeight || 0)
-                onPicked: id => veyra.setPreference("screenshotHeight", Number(id))
-            }
+            HeadSep { objectName: "pro-sep-view" }
             // Veyra City: folder button with a small badge, so it is clear which folder it opens.
             VButton {
                 id: screenshotFolderButton
@@ -1096,6 +1392,53 @@ VPage {
                     anchors.bottom: parent.bottom; anchors.bottomMargin: 4
                     color: parent.color
                     VIcon { anchors.centerIn: parent; name: "camera"; size: 10; strokeWidth: 2.4; color: Theme.accent }
+                }
+            }
+            VButton {
+                id: screenshotButton
+                objectName: "pro-screenshot"
+                iconName: "camera"
+                text: ""
+                icon: true
+                // Veyra City: the hotkey is shown in the tooltip.
+                tip: qsTr("Screenshot speichern") + " · " + (veyra.shortcuts.screenshot || qsTr("keine Taste"))
+                Accessible.name: screenshotButton.tip
+                onClicked: veyra.takeScreenshot()
+                KeyBadge { key: veyra.shortcuts.screenshot || "" }   // [149]
+            }
+            MiniDrop {
+                objectName: "pro-screenshot-resolution"
+                title: qsTr("Screenshot-Auflösung")
+                tip: qsTr("Screenshot-Auflösung")
+                options: root.cityResolutions
+                current: String(veyra.preferences.screenshotHeight || 0)
+                onPicked: id => veyra.setPreference("screenshotHeight", Number(id))
+                extraTitle: qsTr("Format")
+                extraOptions: root.cityFormats
+                extraCurrent: veyra.preferences.screenshotVertical === true ? "v" : "h"
+                onPickedExtra: id => veyra.setPreference("screenshotVertical", id === "v")
+                toggles: root.frameToggles("frameScreenshot", false)
+                onToggledItem: id => root.frameToggle("frameScreenshot", false, id)
+            }
+            OrientToggle { objectName: "pro-orient-screenshot"; key: "screenshotVertical"; what: qsTr("Screenshot") }
+            FrameToggle { objectName: "pro-frame-screenshot"; key: "frameScreenshot"; fallback: false; what: qsTr("Screenshot") }
+            HeadSep { objectName: "pro-sep-screenshot" }
+            // Veyra City: folder button with a small badge, so it is clear which folder it opens.
+            VButton {
+                id: recordFolderButton
+                objectName: "pro-record-folder"
+                iconName: "folder"
+                text: ""
+                icon: true
+                tip: qsTr("Aufnahme-Ordner öffnen (Aufnahmen und Sofortwiederholungen)")
+                Accessible.name: recordFolderButton.tip
+                onClicked: veyra.openRecordingDirectory()
+                Rectangle {
+                    width: 13; height: 13; radius: 6.5
+                    anchors.right: parent.right; anchors.rightMargin: 4
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 4
+                    color: parent.color
+                    Rectangle { anchors.centerIn: parent; width: 6; height: 6; radius: 3; color: Theme.err }
                 }
             }
             // Recording: the red dot pulses while the file is open, and a
@@ -1115,6 +1458,7 @@ VPage {
                 color: recordMouse.containsMouse ? Theme.card3 : Theme.card2
                 border.width: 1
                 border.color: (veyra.recording || recordControl.countdown > 0) ? Theme.err : Theme.stroke2
+                KeyBadge { key: veyra.shortcuts.record || "" }   // [149]
                 property int countdown: 0
                 // Elapsed recording time, m:ss (h:mm:ss after an hour).
                 readonly property string elapsed: {
@@ -1210,6 +1554,13 @@ VPage {
                 options: root.cityResolutions
                 current: String(veyra.preferences.recordHeight || 0)
                 onPicked: id => veyra.setPreference("recordHeight", Number(id))
+                extra2Title: qsTr("Format")
+                extra2Options: root.cityFormats
+                extra2Current: veyra.preferences.recordVertical === true ? "v" : "h"
+                onPickedExtra2: id => veyra.setPreference("recordVertical", id === "v")
+                labelSuffix: veyra.preferences.recordVertical === true ? "9:16" : ""
+                toggles: root.frameToggles("frameRecord", true)
+                onToggledItem: id => root.frameToggle("frameRecord", true, id)
                 // Veyra City: Bildrate für Aufnahmen und Sofortwiederholung im selben Menü.
                 extraTitle: qsTr("Bildrate")
                 extraOptions: [{ id: "0", label: qsTr("Original") }, { id: "15", label: "15 fps" }, { id: "30", label: "30 fps" },
@@ -1217,46 +1568,15 @@ VPage {
                 extraCurrent: String(veyra.preferences.recordFps || 0)
                 onPickedExtra: id => veyra.setPreference("recordFps", Number(id))
             }
-            // Veyra City: folder button with a small badge, so it is clear which folder it opens.
-            VButton {
-                id: recordFolderButton
-                objectName: "pro-record-folder"
-                iconName: "folder"
-                text: ""
-                icon: true
-                tip: qsTr("Aufnahme-Ordner öffnen (Aufnahmen und Sofortwiederholungen)")
-                Accessible.name: recordFolderButton.tip
-                onClicked: veyra.openRecordingDirectory()
-                Rectangle {
-                    width: 13; height: 13; radius: 6.5
-                    anchors.right: parent.right; anchors.rightMargin: 4
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 4
-                    color: parent.color
-                    Rectangle { anchors.centerIn: parent; width: 6; height: 6; radius: 3; color: Theme.err }
-                }
-            }
-            // Instant replay (#103): while the buffer is on, the time it holds;
-            // a click saves it, as the replay shortcut does.
-            VButton {
-                id: replayBtn
-                objectName: "pro-replay-save"
-                visible: veyra.replayEnabled
-                readonly property var replay: veyra.replayState || ({})
-                readonly property int held: Math.max(0, replay.seconds || 0)
-                iconName: "clock"
-                // Veyra City: clock and the held time; the rest is in the tooltip.
-                readonly property string heldText: Math.floor(held / 60) + ":" + (held % 60 < 10 ? "0" : "") + held % 60
-                text: replay.saving ? "…" : heldText
-                tip: replay.saving ? qsTr("Wiederholung wird gespeichert …")
-                     : qsTr("Wiederholung speichern · letzte %1 (%2)").arg(heldText).arg(veyra.shortcuts.replay || qsTr("keine Taste"))
-                enabled: !replay.saving && held > 0
-                onClicked: veyra.saveReplay("pro-button")
-            }
+            OrientToggle { objectName: "pro-orient-record"; key: "recordVertical"; what: qsTr("Aufnahme") }
+            FrameToggle { objectName: "pro-frame-record"; key: "frameRecord"; fallback: true; what: qsTr("Aufnahme und Sofortwiederholung") }
+            HeadSep { objectName: "pro-sep-record" }
             RowLayout {
                 objectName: "pro-replay-control"
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 6
-                // Veyra City: always the small clock icon and the switch, no label.
+                // Veyra City: always the small clock icon and the switch, no label;
+                // rechts neben der Laengen-Auswahl.
                 VIcon { name: "clock"; size: 14; color: veyra.replayEnabled ? Theme.accent : Theme.t2 }
                 Text {
                     visible: false
@@ -1274,6 +1594,24 @@ VPage {
                 ToolTip.visible: replayHover.hovered
                 ToolTip.text: qsTr("Sofortwiederholung: hält die letzten Sekunden bereit")
             }
+            // Instant replay (#103): while the buffer is on, the time it holds;
+            // a click saves it, as the replay shortcut does.
+            VButton {
+                id: replayBtn
+                objectName: "pro-replay-save"
+                visible: veyra.replayEnabled
+                readonly property var replay: veyra.replayState || ({})
+                readonly property int held: Math.max(0, replay.seconds || 0)
+                iconName: "clock"
+                // Veyra City: clock and the held time; the rest is in the tooltip.
+                readonly property string heldText: Math.floor(held / 60) + ":" + (held % 60 < 10 ? "0" : "") + held % 60
+                text: replay.saving ? "…" : heldText
+                tip: replay.saving ? qsTr("Wiederholung wird gespeichert …")
+                     : qsTr("Wiederholung speichern · letzte %1 (%2)").arg(heldText).arg(veyra.shortcuts.replay || qsTr("keine Taste"))
+                enabled: !replay.saving && held > 0
+                onClicked: veyra.saveReplay("pro-button")
+                KeyBadge { key: veyra.shortcuts.replay || "" }   // [149]
+            }
             MiniDrop {
                 objectName: "pro-replay-length"
                 title: qsTr("回放长度")
@@ -1283,6 +1621,55 @@ VPage {
                 current: String(veyra.replaySeconds)
                 onPicked: id => veyra.setPreference("replaySeconds", Number(id))
             }
+            HeadSep { objectName: "pro-sep-replay" }
+            // Veyra City: GIF aus der Sofortwiederholung. Klick = die letzten Sekunden als GIF speichern;
+            // mit "Passend fürs GIF" (Vergleich) wartet der Knopf auf den Anfang des Durchgangs.
+            VButton {
+                id: gifBtn
+                objectName: "pro-gif-save"
+                readonly property var gs: veyra.gifState || ({})
+                readonly property bool busy: gs.busy === true
+                iconName: "film"
+                // Mit "Passend fürs GIF" leuchtet der Knopf in der Akzentfarbe: hier klicken.
+                primary: root.gifLoopActive && !busy
+                text: busy || root.gifLoopWaiting ? "GIF …" : "GIF"
+                enabled: veyra.replayEnabled && !busy
+                tip: !veyra.replayEnabled ? qsTr("GIF braucht die Sofortwiederholung – bitte einschalten")
+                     : busy ? qsTr("GIF wird erstellt …")
+                     : root.gifLoopWaiting ? qsTr("Wartet, bis die Linie bei „Vorher“ steht – nochmal klicken = sofort speichern")
+                     : root.gifLoopActive ? qsTr("GIF speichern · ein ganzer Durchgang Vorher → Nachher → Vorher (%1 s)").arg(root.gifSeconds)
+                     : qsTr("GIF speichern · letzte %1 s").arg(root.gifSeconds)
+                onClicked: root.requestGif()
+                KeyBadge { key: veyra.shortcuts.gif || "" }   // [149]
+            }
+            MiniDrop {
+                objectName: "pro-gif-settings"
+                title: qsTr("GIF-Länge")
+                tip: qsTr("GIF-Einstellungen")
+                options: [{ id: "3", label: qsTr("%1 s").arg(3) }, { id: "5", label: qsTr("%1 s").arg(5) }, { id: "10", label: qsTr("%1 s").arg(10) }]
+                current: String(root.gifSeconds)
+                onPicked: id => veyra.setPreference("gifSeconds", Number(id))
+                extraTitle: qsTr("Größe")
+                extraOptions: [{ id: "360", label: "360p" }, { id: "480", label: "480p" }, { id: "720", label: "720p" }, { id: "1080", label: "1080p" }]
+                extraCurrent: String(root.gifHeight)
+                onPickedExtra: id => veyra.setPreference("gifHeight", Number(id))
+                extra2Title: qsTr("Bildrate")
+                extra2Options: [{ id: "5", label: "5 fps" }, { id: "10", label: "10 fps" }, { id: "15", label: "15 fps" },
+                                { id: "20", label: "20 fps" }, { id: "25", label: "25 fps" }, { id: "30", label: "30 fps" }]
+                extra2Current: String(root.gifFps)
+                onPickedExtra2: id => veyra.setPreference("gifFps", Number(id))
+                // Veyra City: Hochformat - "Größe" ist dann die kurze Seite (480p -> 480×854).
+                extra3Title: qsTr("Format")
+                extra3Options: root.cityFormats
+                extra3Current: veyra.preferences.gifVertical === true ? "v" : "h"
+                onPickedExtra3: id => veyra.setPreference("gifVertical", id === "v")
+                labelSuffix: veyra.preferences.gifVertical === true ? "9:16" : ""
+                toggles: root.frameToggles("frameGif", false)
+                onToggledItem: id => root.frameToggle("frameGif", false, id)
+            }
+            OrientToggle { objectName: "pro-orient-gif"; key: "gifVertical"; what: "GIF" }
+            FrameToggle { objectName: "pro-frame-gif"; key: "frameGif"; fallback: false; what: "GIF" }
+            HeadSep { objectName: "pro-sep-gif" }
             RowLayout {
                 objectName: "pro-virtual-camera-control"
                 Layout.alignment: Qt.AlignVCenter
@@ -1304,6 +1691,54 @@ VPage {
                 HoverHandler { id: cameraHover }
                 ToolTip.visible: cameraHover.hovered
                 ToolTip.text: qsTr("Virtuelle Kamera (z. B. für OBS oder Discord)")
+            }
+            // Veyra City [154]: Bildrate im Vollbild an/aus (dieselbe Einstellung wie Einstellungen -> Anzeige und F10).
+            HeadSep { objectName: "pro-sep-fps" }
+            RowLayout {
+                objectName: "pro-fullscreen-fps-control"
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 6
+                Item {
+                    implicitWidth: fpsLabel.implicitWidth
+                    implicitHeight: 18
+                    Text {
+                        id: fpsLabel
+                        anchors.centerIn: parent
+                        text: "FPS"
+                        color: veyra.preferences.fullscreenFrameStats ? Theme.accent : Theme.t2
+                        font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                    }
+                    KeyBadge { key: veyra.shortcuts.fullscreenStats || ""; anchors.rightMargin: -14; anchors.topMargin: -9 }
+                }
+                VSwitch {
+                    objectName: "pro-fullscreen-fps-toggle"
+                    checked: !!veyra.preferences.fullscreenFrameStats
+                    onToggled: on => veyra.setPreference("fullscreenFrameStats", on)
+                }
+                HoverHandler { id: fpsHover }
+                ToolTip.visible: fpsHover.hovered
+                ToolTip.text: qsTr("Bildrate im Vollbild anzeigen (SUB, OUT und 1% LOW im Bild)")
+            }
+            // Veyra City [144]: Kurzanleitung - zeigt nur die Veyra-City-Teile (nicht die Capture-Karte).
+            HeadSep { objectName: "pro-sep-tour" }
+            Rectangle {
+                objectName: "pro-city-tour-head"
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: Theme.ctlHeight; implicitHeight: Theme.ctlHeight
+                radius: Theme.ctlHeight / 2
+                color: headTourHover.hovered ? Theme.accent : "transparent"
+                border.width: 1
+                border.color: Theme.accent
+                Text {
+                    anchors.centerIn: parent
+                    text: "?"
+                    color: headTourHover.hovered ? "white" : Theme.accent
+                    font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Bold
+                }
+                HoverHandler { id: headTourHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: root.requestCityTour() }
+                ToolTip.visible: headTourHover.hovered
+                ToolTip.text: qsTr("Kurzanleitung: die Veyra-City-Funktionen erklärt")
             }
         }
     }
@@ -1395,6 +1830,39 @@ VPage {
                 }
                 onPressed: mouse => drag(mouse)
                 onPositionChanged: mouse => { if (pressed) drag(mouse) }
+            }
+            // Veyra City: Hochformat-Rahmen verschieben - im Rahmen drücken und ziehen. Ein Druck außerhalb
+            // geht an die Trennlinie des Vergleichs weiter.
+            MouseArea {
+                objectName: "pro-vertical-frame-drag"
+                anchors.fill: parent
+                enabled: root.verticalFrameOn && veyra.hasSource && veyra.protectionDrawShape.length === 0
+                visible: enabled
+                hoverEnabled: true
+                preventStealing: true
+                property real lastX: 0
+                property bool inside: false
+                function insideFrame(mouse) {
+                    const r = veyra.verticalFrameHostRect()
+                    if (!r || r.length < 4) return false
+                    const p = protectionDraw.hostFraction(mouse.x, mouse.y)
+                    return p.x >= r[0] && p.x <= r[2] && p.y >= r[1] && p.y <= r[3]
+                }
+                cursorShape: inside || pressed ? Qt.SizeHorCursor : veyra.compareMode === 2 ? Qt.SplitHCursor : Qt.ArrowCursor
+                onPositionChanged: mouse => {
+                    if (!pressed) { inside = insideFrame(mouse); return }
+                    const p = protectionDraw.hostFraction(mouse.x, mouse.y)
+                    veyra.moveVerticalFrame(p.x - lastX, false)
+                    lastX = p.x
+                }
+                onPressed: mouse => {
+                    if (!insideFrame(mouse)) { mouse.accepted = false; return }
+                    lastX = protectionDraw.hostFraction(mouse.x, mouse.y).x
+                }
+                onReleased: veyra.moveVerticalFrame(0, true)
+                onCanceled: veyra.moveVerticalFrame(0, true)
+                onDoubleClicked: veyra.centerVerticalFrame()
+                onExited: inside = false
             }
             Shortcut {
                 sequence: "Escape"
@@ -1967,14 +2435,6 @@ VPage {
                             spacing: 6
                             VEyebrow { text: qsTr("帧率与节奏") }
                             Item { Layout.fillWidth: true }
-                            // Veyra City: Leistungsdiagnose direkt von hier starten.
-                            VButton {
-                                objectName: "pro-start-diagnostics"
-                                text: qsTr("性能诊断")
-                                ghost: true
-                                implicitHeight: 22
-                                onClicked: root.requestDiagnostics()
-                            }
                         }
 
                         // Three compact columns: submit rate, true DXGI scanout rate, and
@@ -2121,6 +2581,19 @@ VPage {
                     PerfOrbs { visible: meter3.wide; size: 50; Layout.alignment: Qt.AlignVCenter; onDiagnosticsRequested: root.requestDiagnostics() }
                 }
                 StatusSummary { Layout.fillWidth: true }
+            }
+            // Veyra City: Leistungsdiagnose direkt von hier starten - oben rechts in der Karte, in der Akzentfarbe.
+            VButton {
+                objectName: "pro-start-diagnostics"
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: 8
+                anchors.rightMargin: 10
+                z: 2
+                text: qsTr("性能诊断")
+                primary: true
+                implicitHeight: 22
+                onClicked: root.requestDiagnostics()
             }
         }
     }
@@ -2536,6 +3009,109 @@ VPage {
                                 }
                                 HoverHandler { id: stripHover; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.locateNode(stripItem.modelData) }
+                            }
+                        }
+                    }
+                }
+
+                // Veyra City [138]: dieselbe senkrechte Leiste für den Reiter GTA VI - ein Klick springt zum Bereich,
+                // der Bereich, in dem man gerade ist, leuchtet. Oben das ?-Symbol für die Einführungs-Tour.
+                Flickable {
+                    id: gtaStrip
+                    objectName: "pro-gta-sections"
+                    visible: root.tab === "gta"
+                    Layout.fillHeight: true
+                    Layout.topMargin: 8
+                    Layout.leftMargin: 6
+                    implicitWidth: 24
+                    contentHeight: gtaStripCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    readonly property var sections: [
+                        { id: "gta-sec-compare", label: qsTr("Vergleich") },
+                        { id: "gta-sec-looks", label: qsTr("Looks") },
+                        { id: "gta-sec-hud", label: qsTr("HUD-Schutz") },
+                        { id: "gta-sec-wanted", label: qsTr("Fahndung") },
+                        { id: "gta-sec-combat", label: qsTr("Kampf-FX") },
+                        { id: "gta-sec-drive", label: qsTr("Fahr-Look") },
+                        { id: "gta-sec-cinema", label: qsTr("Kino & Foto") }
+                    ]
+                    property string current: "gta-sec-compare"
+                    function sectionItem(name) {
+                        const find = item => {
+                            if (!item) return null
+                            if (item.objectName === name) return item
+                            for (let i = 0; i < item.children.length; ++i) { const r = find(item.children[i]); if (r) return r }
+                            return null
+                        }
+                        return find(gtaCol)
+                    }
+                    // Veyra City [145]: ein Klick klappt den Bereich auch auf, falls er zugeklappt ist.
+                    readonly property var folds: ({ "gta-sec-looks": "gtaFold_looks", "gta-sec-hud": "gtaFold_hud",
+                                                    "gta-sec-wanted": "gtaFold_wanted", "gta-sec-combat": "gtaFold_combat" })
+                    property string pendingJump: ""
+                    function jump(name) {
+                        const fold = folds[name]
+                        if (fold && veyra.preferences[fold] === true) veyra.setPreference(fold, false)
+                        current = name
+                        pendingJump = name
+                        scrollTo(name)
+                        gtaJump.restart()   // nach dem Aufklappen ist die Höhe neu - noch einmal hinscrollen
+                    }
+                    function scrollTo(name) {
+                        const it = sectionItem(name)
+                        if (!it || !it.visible) return
+                        const y = it.mapToItem(body, 0, 0).y - 4
+                        inspFlick.contentY = Math.max(0, Math.min(y, Math.max(0, inspFlick.contentHeight - inspFlick.height)))
+                        current = name
+                    }
+                    Timer { id: gtaJump; interval: 80; onTriggered: { gtaStrip.scrollTo(gtaStrip.pendingJump); gtaStrip.pendingJump = "" } }
+                    function track() {
+                        if (root.tab !== "gta" || gtaJump.running) return
+                        let best = sections[0].id
+                        for (const s of sections) {
+                            const it = sectionItem(s.id)
+                            if (it && it.visible && it.mapToItem(body, 0, 0).y <= inspFlick.contentY + 24) best = s.id
+                        }
+                        current = best
+                    }
+                    Connections {
+                        target: inspFlick
+                        function onContentYChanged() { gtaTrack.restart() }
+                    }
+                    Timer { id: gtaTrack; interval: 60; onTriggered: gtaStrip.track() }
+                    Column {
+                        id: gtaStripCol
+                        width: gtaStrip.width
+                        spacing: 4
+                        // [149]: das ?-Symbol für die Kurzanleitung sitzt nur noch oben in der Leiste.
+                        Repeater {
+                            model: gtaStrip.sections
+                            delegate: Item {
+                                id: gtaStripItem
+                                required property var modelData
+                                readonly property bool active: gtaStrip.current === modelData.id
+                                width: 24
+                                height: gtaStripLabel.implicitWidth + 18
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: parent.height; height: 22; radius: 11
+                                    rotation: 90
+                                    color: gtaStripItem.active ? Qt.tint(Theme.card3, Theme.accentSoft) : gtaStripHover.hovered ? Theme.tint(0.12) : Theme.card3
+                                    border.width: 1
+                                    border.color: gtaStripItem.active || gtaStripHover.hovered ? Theme.accent : Theme.stroke
+                                    Text {
+                                        id: gtaStripLabel
+                                        anchors.centerIn: parent
+                                        text: gtaStripItem.modelData.label
+                                        color: gtaStripItem.active ? Theme.t1 : Theme.t2
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                    }
+                                }
+                                HoverHandler { id: gtaStripHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: gtaStrip.jump(gtaStripItem.modelData.id) }
                             }
                         }
                     }
@@ -3500,7 +4076,407 @@ VPage {
                             spacing: 6
                             visible: root.tab === "gta"
 
-                            CitySection { title: qsTr("Vice-City-Looks"); hint: qsTr("Ein-Klick-Bildstile für GTA VI"); first: true; foldable: false }
+                            // Veyra City [138]: Vergleich als eigener Bereich (vorher in der Karte der Looks).
+                            CitySection { objectName: "gta-sec-compare"; title: qsTr("Vergleich"); hint: qsTr("Original und verbessertes Bild nebeneinander"); first: true; foldable: false }
+                            Rectangle {
+                                id: compareCard
+                                objectName: "gta-compare-card"
+                                Layout.fillWidth: true
+                                implicitHeight: compareBody.implicitHeight + 20
+                                radius: Theme.rCard
+                                color: Theme.card2
+                                border.width: Theme.boxBorder
+                                border.color: veyra.compareMode !== 0 ? Theme.accent : Theme.stroke
+                                ColumnLayout {
+                                    id: compareBody
+                                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                    anchors.margins: 10
+                                    spacing: 8
+                                    // Vergleich (vorher im Reiter Anzeige). Veyra City: Text oben, Auswahl darunter - so springt nichts.
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 3
+                                        Text { text: qsTr("Vergleich Original / verbessert"); color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.Wrap
+                                            text: qsTr("Teilen: im Bild mit gedrückter linker Maustaste die Trennlinie ziehen (links Original, rechts verbessert). Beim Vergleich pausiert die Frame-Generation.")
+                                            color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
+                                        }
+                                        VSeg {
+                                            Layout.topMargin: 3
+                                            objectName: "gta-compare"
+                                            options: [{ id: "0", label: qsTr("Aus") }, { id: "2", label: qsTr("Teilen") }, { id: "1", label: qsTr("Nur Original") }]
+                                            current: String(veyra.compareMode)
+                                            onPicked: id => veyra.compareMode = Number(id)
+                                        }
+                                    }
+                                    // Veyra City: Teilen - Richtung (senkrecht/waagerecht), Lage der Trennung und Trennlinie im Bild.
+                                    ColumnLayout {
+                                        id: gtaSplit
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 12
+                                        spacing: 4
+                                        visible: veyra.compareMode === 2
+                                        readonly property bool lineAlways: veyra.preferences.compareLineAlways === true
+                                        // Drehung in Grad (0..180): 0 = senkrecht (links Original), 90 = waagerecht (oben Original),
+                                        // 180 = senkrecht (rechts Original).
+                                        readonly property real angle: Math.max(0, Math.min(180, Number(veyra.preferences.compareAngle || 0)))
+                                        // Diagonale: Veyra rechnet im Bild selbst, 45 Grad laeuft also immer genau von Ecke zu Ecke.
+                                        readonly property real diag: 45
+                                        property bool dragging: false
+                                        property real pendingAngle: 0   // zuletzt gezogener Winkel, gespeichert beim Loslassen
+                                        // Die Linie erscheint beim Verschieben/Drehen und bleibt, wenn "immer zeigen" an ist.
+                                        // Automatisch verschieben zeigt die Linie nicht - nur selbst verschieben/drehen oder "immer zeigen".
+                                        function applyStyle() { veyra.setCompareStyle(false, lineAlways || dragging); veyra.setCompareLabels(labels); if (!rotating) veyra.setCompareAngle(angle) }
+                                        // Veyra City: Beschriftung beider Seiten (Schalter, gespeichert). Programm auf Deutsch: Vorher/Nachher,
+                                        // sonst Before/After (Stil 1 bzw. 2 im Bild).
+                                        readonly property bool labelsOn: Number(veyra.preferences.compareLabels || 0) > 0
+                                        readonly property int labels: labelsOn ? (String(veyra.uiLanguage || "").startsWith("de") ? 1 : 2) : 0
+                                        onLabelsChanged: veyra.setCompareLabels(labels)
+                                        onLineAlwaysChanged: applyStyle()
+                                        onDraggingChanged: applyStyle()
+                                        // Veyra City: Linie automatisch hin und her (0 = aus). Ein Durchgang dauert 40 s / Geschwindigkeit:
+                                        // 0,2 = 200 s, 1 = 40 s, 5 = 8 s, 10 = 4 s.
+                                        property real sweepSpeed: 0
+                                        property real sweepPos: 0.5
+                                        property int sweepDir: 1
+                                        // Pause am Ende (Sekunden, gespeichert): die Linie bleibt am Rand kurz stehen.
+                                        readonly property real sweepPause: veyra.preferences.comparePause !== undefined ? veyra.preferences.comparePause : 0
+                                        property real pauseLeft: 0
+                                        // Veyra City: Passend fürs GIF - ein ganzer Durchgang Vorher -> Nachher -> Vorher dauert
+                                        // genau so lang wie das GIF: je 15 % stehen, je 35 % laufen. Das GIF beginnt und endet
+                                        // mitten in der Vorher-Pause (Linie ganz rechts), dadurch laeuft der Loop nahtlos.
+                                        readonly property bool gifSync: veyra.preferences.compareGifSync === true
+                                        readonly property bool syncActive: gifSync && !rotate && sweepSpeed > 0 && veyra.compareMode === 2
+                                        readonly property real runSpeed: syncActive ? 40 / (root.gifSeconds * 0.35) : sweepSpeed
+                                        readonly property real runPause: syncActive ? root.gifSeconds * 0.15 : sweepPause
+                                        // Seit wann der Takt gilt: erst nach einem ganzen Durchgang steht ein sauberer Loop bereit.
+                                        property double loopSince: 0
+                                        onRunSpeedChanged: loopSince = Date.now()
+                                        onRunPauseChanged: loopSince = Date.now()
+                                        onSyncActiveChanged: { loopSince = Date.now(); root.gifLoopActive = syncActive }
+                                        Component.onDestruction: root.gifLoopActive = false
+                                        // Veyra City: im Kreis drehen (gespeichert) - statt hin und her dreht sich die Linie um die
+                                        // Bildmitte, eine Umdrehung dauert 40 s / Geschwindigkeit; Pause bei jeder Vierteldrehung.
+                                        readonly property bool rotate: veyra.preferences.compareRotate === true
+                                        readonly property bool rotating: rotate && sweepSpeed > 0 && veyra.compareMode === 2
+                                        property real rotAngle: 0
+                                        // Erst nach dem Umschalten ausführen: setCompareSplit meldet den Vergleich neu, und "rotating"
+                                        // hängt selbst am Vergleich - direkt aufgerufen gab das eine Endlosschleife (Binding loop).
+                                        function applyRotating() {
+                                            if (rotating) { rotAngle = angle; pauseLeft = 0; sweepPos = 0.5; veyra.setCompareSplit(0.5) }
+                                            else veyra.setCompareAngle(angle)
+                                        }
+                                        onRotatingChanged: Qt.callLater(applyRotating)
+                                        // Beim Einschalten beginnt die Linie ganz rechts (nur Vorher zu sehen) und laeuft nach links;
+                                        // mit Pause am Ende bleibt sie dort erst kurz stehen.
+                                        // Beim Ausschalten springt die Linie zurueck auf die Mitte (Standard).
+                                        property real lastSweepSpeed: 0
+                                        // Veyra City: Linie nur im Hochformat-Bereich (gespeichert) - sobald Aufnahme, Screenshot
+                                        // oder GIF auf Hochformat 9:16 steht, läuft die Linie nur innerhalb dieses Ausschnitts.
+                                        readonly property bool anyVertical: veyra.preferences.recordVertical === true
+                                            || veyra.preferences.screenshotVertical === true || veyra.preferences.gifVertical === true
+                                        readonly property bool verticalOnly: veyra.preferences.compareVerticalOnly === true && anyVertical
+                                        // Lage der Linie 0..1 (Vorher ganz rechts = 1) -> Trennung im Bild. Im Hochformat-Bereich
+                                        // wird 0..1 auf den Ausschnitt abgebildet (eher waagerechte Linien laufen weiter übers ganze Bild).
+                                        function splitFor(p) {
+                                            if (!verticalOnly) return p
+                                            const r = veyra.verticalCropRange()
+                                            if (!r || r.length < 2) return p
+                                            const a = angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+                                            if (Math.abs(c) < Math.abs(s)) return p
+                                            const k = (Math.abs(c) + Math.abs(s)) * c
+                                            const s0 = 0.5 + (r[0] - 0.5) / k, s1 = 0.5 + (r[1] - 0.5) / k
+                                            const lo = Math.min(s0, s1), hi = Math.max(s0, s1)
+                                            return Math.max(0, Math.min(1, lo + p * (hi - lo)))
+                                        }
+                                        // Umschalten ohne automatisches Verschieben: Linie in die Mitte des Bereichs.
+                                        onVerticalOnlyChanged: if (veyra.compareMode === 2 && sweepSpeed <= 0 && !rotating) veyra.setCompareSplit(splitFor(0.5))
+                                        onSweepSpeedChanged: {
+                                            if (sweepSpeed > 0) {
+                                                if (lastSweepSpeed <= 0 && !rotate) {
+                                                    sweepPos = 1; sweepDir = -1; pauseLeft = runPause; loopSince = Date.now()
+                                                    veyra.setCompareSplit(splitFor(1))
+                                                }
+                                            }
+                                            else { veyra.setCompareSplit(0.5); sweepPos = 0.5; sweepDir = 1 }
+                                            lastSweepSpeed = sweepSpeed
+                                        }
+                                        Timer {
+                                            id: sweepTimer
+                                            interval: 16
+                                            repeat: true
+                                            running: veyra.compareMode === 2 && gtaSplit.sweepSpeed > 0
+                                            property double last: 0
+                                            onRunningChanged: last = Date.now()
+                                            onTriggered: {
+                                                const now = Date.now()
+                                                const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now
+                                                if (gtaSplit.pauseLeft > 0) {
+                                                    const before = gtaSplit.pauseLeft
+                                                    gtaSplit.pauseLeft -= dt
+                                                    // GIF: mitten in der Vorher-Pause speichern - die letzten Sekunden sind dann
+                                                    // genau ein Durchgang von Vorher-Mitte bis Vorher-Mitte.
+                                                    const half = gtaSplit.runPause / 2
+                                                    if (root.gifLoopWaiting && gtaSplit.syncActive && gtaSplit.sweepPos >= 1
+                                                            && before > half && gtaSplit.pauseLeft <= half
+                                                            && Date.now() - gtaSplit.loopSince >= root.gifSeconds * 1000)
+                                                        root.startLoopGif()
+                                                    return
+                                                }
+                                                if (gtaSplit.rotate) {
+                                                    let a = gtaSplit.rotAngle + dt * gtaSplit.runSpeed * 9
+                                                    if (gtaSplit.runPause > 0 && Math.floor(a / 90) !== Math.floor(gtaSplit.rotAngle / 90)) {
+                                                        a = Math.floor(a / 90) * 90; gtaSplit.pauseLeft = gtaSplit.runPause
+                                                    }
+                                                    a = a % 360
+                                                    gtaSplit.rotAngle = a
+                                                    veyra.setCompareAngle(a)
+                                                    return
+                                                }
+                                                let p = gtaSplit.sweepPos + gtaSplit.sweepDir * dt * gtaSplit.runSpeed / 40
+                                                if (p >= 1) { p = 1; gtaSplit.sweepDir = -1; gtaSplit.pauseLeft = gtaSplit.runPause }
+                                                else if (p <= 0) { p = 0; gtaSplit.sweepDir = 1; gtaSplit.pauseLeft = gtaSplit.runPause }
+                                                gtaSplit.sweepPos = p
+                                                veyra.setCompareSplit(gtaSplit.splitFor(p))
+                                            }
+                                        }
+                                        onAngleChanged: { if (rotating) rotAngle = angle; veyra.setCompareAngle(angle) }
+                                        Component.onCompleted: applyStyle()
+                                        // Veyra City: Trennlinie immer zeigen - ganz oben.
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Trennlinie immer zeigen")
+                                            hint: qsTr("Aus = die Linie erscheint nur, wenn du sie selbst verschiebst oder drehst")
+                                            VSwitch {
+                                                objectName: "gta-compare-line"
+                                                checked: gtaSplit.lineAlways
+                                                onToggled: checked => veyra.setPreference("compareLineAlways", checked)
+                                            }
+                                        }
+                                        // Veyra City: Beschriftung im Bild - links unten das Original, gleich neben der Linie das Bearbeitete.
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Beschriftung im Bild")
+                                            hint: qsTr("Original in der Ecke, bearbeitet gleich neben der Trennlinie - wandert mit der Linie mit und ist auch in Aufnahmen zu sehen")
+                                            VSwitch {
+                                                objectName: "gta-compare-labels"
+                                                checked: gtaSplit.labelsOn
+                                                onToggled: checked => veyra.setPreference("compareLabels", checked ? 1 : 0)
+                                            }
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Text { Layout.fillWidth: true; text: qsTr("Richtung"); color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                            Repeater {
+                                                model: [{ a: 0, tip: qsTr("Senkrecht teilen: links Original, rechts verbessert") },
+                                                        { a: 90, tip: qsTr("Waagerecht teilen: oben Original, unten verbessert") },
+                                                        { a: -1, tip: qsTr("Diagonal teilen: von Ecke zu Ecke") }]
+                                                delegate: Rectangle {
+                                                    id: dirBtn
+                                                    required property var modelData
+                                                    readonly property real preset: modelData.a < 0 ? gtaSplit.diag : modelData.a
+                                                    readonly property bool active: Math.abs(gtaSplit.angle - preset) < 0.05
+                                                    readonly property color ink: active ? Theme.accent : Theme.t2
+                                                    implicitWidth: 32; implicitHeight: 26; radius: 7
+                                                    color: active ? Theme.accentSoft : dirHover.hovered ? Theme.tint(0.10) : Theme.tint(0.04)
+                                                    border.width: 1
+                                                    border.color: active || dirHover.hovered ? Theme.accent : Theme.stroke2
+                                                    // Symbol: Bildrahmen mit der Linie in der jeweiligen Richtung.
+                                                    Rectangle {
+                                                        id: dirFrame
+                                                        anchors.centerIn: parent
+                                                        width: 18; height: 12; radius: 2
+                                                        color: "transparent"
+                                                        border.width: 1.5; border.color: dirBtn.ink
+                                                        clip: true
+                                                        Rectangle {
+                                                            anchors.centerIn: parent
+                                                            width: 1.5
+                                                            height: Math.sqrt(dirFrame.width * dirFrame.width + dirFrame.height * dirFrame.height)
+                                                            rotation: dirBtn.modelData.a < 0 ? Math.atan2(dirFrame.width, dirFrame.height) * 180 / Math.PI : dirBtn.preset
+                                                            color: dirBtn.ink
+                                                        }
+                                                    }
+                                                    HoverHandler { id: dirHover; cursorShape: Qt.PointingHandCursor }
+                                                    TapHandler { onTapped: veyra.setPreference("compareAngle", Math.round(dirBtn.preset * 10) / 10) }
+                                                    ToolTip.visible: dirHover.hovered
+                                                    ToolTip.text: dirBtn.modelData.tip
+                                                }
+                                            }
+                                        }
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Linienposition")
+                                            value: Math.round(veyra.compareSplit * 100) + " %"
+                                            VSlider {
+                                                implicitWidth: 150
+                                                from: 0; to: 100
+                                                value: veyra.compareSplit * 100
+                                                resettable: true; defaultValue: 50
+                                                onMoved: v => veyra.setCompareSplit(v / 100)
+                                                onDraggingChanged: gtaSplit.dragging = dragging
+                                            }
+                                        }
+                                        // Veyra City: Linie drehen (0..180 Grad) - rastet ein bei 45 (Ecke zu Ecke), 90 (waagerecht), 135 und 180.
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Linie drehen")
+                                            value: Math.round(gtaAngleSlider.value) + "°"
+                                            VSlider {
+                                                id: gtaAngleSlider
+                                                implicitWidth: 150
+                                                from: 0; to: 180
+                                                value: gtaSplit.angle
+                                                resettable: true; defaultValue: 0
+                                                // Fangbereich gross genug, dass man die Punkte beim Ziehen auch trifft (vorher 3 Grad = 1 Pixel).
+                                                detentRange: 8
+                                                detents: [45, 90, 135, 180]
+                                                onMoved: v => {
+                                                    gtaSplit.pendingAngle = v
+                                                    veyra.setCompareAngle(v)
+                                                    if (!dragging) veyra.setPreference("compareAngle", Math.round(v * 10) / 10)
+                                                }
+                                                onDraggingChanged: {
+                                                    if (dragging) gtaSplit.pendingAngle = gtaSplit.angle
+                                                    gtaSplit.dragging = dragging
+                                                    if (!dragging) veyra.setPreference("compareAngle", Math.round(gtaSplit.pendingAngle * 10) / 10)
+                                                }
+                                            }
+                                        }
+                                        // Veyra City: Linie laeuft automatisch hin und her - Geschwindigkeit 0 (aus) bis 10.
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Automatisch verschieben")
+                                            hint: qsTr("Die Linie läuft von selbst hin und her - 0 = aus, höher = schneller")
+                                            value: gtaSplit.syncActive ? qsTr("Loop %1 s").arg(root.gifSeconds)
+                                                   : gtaSplit.sweepSpeed > 0 ? gtaSplit.sweepSpeed.toFixed(1) : qsTr("Aus")
+                                            VSlider {
+                                                implicitWidth: 150
+                                                from: 0; to: 10
+                                                stepSize: 0.1   // rastet in Zehnteln ein - 0,2 / 0,5 usw. trifft man leicht
+                                                // Rastpunkte: 0,5 (langsam), 1 (Standard), 2, 3 und 5 (schnell).
+                                                detents: [0.5, 1, 2, 3, 5]
+                                                detentRange: 0.2
+                                                value: gtaSplit.sweepSpeed
+                                                resettable: true; defaultValue: 0
+                                                onMoved: v => gtaSplit.sweepSpeed = Math.round(v * 10) / 10
+                                            }
+                                        }
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Pause am Ende")
+                                            hint: qsTr("Die Linie bleibt am Rand kurz stehen, bevor sie zurückläuft - 0 = keine Pause")
+                                            value: gtaSplit.runPause > 0 ? qsTr("%1 s").arg(gtaSplit.runPause.toFixed(gtaSplit.syncActive ? 2 : 1)) : qsTr("Aus")
+                                            opacity: gtaSplit.sweepSpeed > 0 && !gtaSplit.syncActive ? 1 : 0.45
+                                            VSlider {
+                                                enabled: !gtaSplit.syncActive
+                                                implicitWidth: 150
+                                                from: 0; to: 5
+                                                stepSize: 0.1
+                                                // Rastpunkte: 0,5 / 1 / 2 / 3 Sekunden.
+                                                detents: [0.5, 1, 2, 3]
+                                                detentRange: 0.15
+                                                value: gtaSplit.sweepPause
+                                                resettable: true; defaultValue: 0
+                                                onMoved: v => veyra.setPreference("comparePause", Math.round(v * 10) / 10)
+                                            }
+                                        }
+                                        // Veyra City: im Kreis drehen statt hin und her (360 Grad) - unter "Pause am Ende".
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Im Kreis drehen")
+                                            hint: qsTr("Statt hin und her dreht sich die Linie rundherum (360°) um die Bildmitte - die Pause gilt bei jeder Vierteldrehung")
+                                            opacity: gtaSplit.sweepSpeed > 0 ? 1 : 0.45
+                                            VSwitch {
+                                                objectName: "gta-compare-rotate"
+                                                checked: gtaSplit.rotate
+                                                onToggled: checked => veyra.setPreference("compareRotate", checked)
+                                            }
+                                        }
+                                        // Veyra City: Linie nur im 9:16-Ausschnitt (Hochformat bei Aufnahme, Screenshot oder GIF).
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Nur im Hochformat-Bereich")
+                                            hint: gtaSplit.anyVertical
+                                                ? qsTr("Die Linie läuft nur innerhalb des 9:16-Ausschnitts von links nach rechts – passend für Shorts, TikTok und Reels")
+                                                : qsTr("Wirkt, sobald Aufnahme, Screenshot oder GIF auf Hochformat 9:16 steht")
+                                            opacity: gtaSplit.anyVertical ? 1 : 0.45
+                                            VSwitch {
+                                                objectName: "gta-compare-vertical"
+                                                checked: veyra.preferences.compareVerticalOnly === true
+                                                onToggled: checked => veyra.setPreference("compareVerticalOnly", checked)
+                                            }
+                                        }
+                                        // Veyra City: Nahtloser Loop (vorher "Passend fürs GIF") - Tempo und Pause passend zur
+                                        // GIF-Laenge (oben in der Leiste eingestellt); taugt genauso fuer Aufnahme und Clips.
+                                        VRow {
+                                            Layout.fillWidth: true
+                                            label: qsTr("Nahtloser Loop")
+                                            hint: qsTr("Tempo und Pause so, dass ein ganzer Durchgang Vorher → Nachher → Vorher genau die eingestellte GIF-Länge dauert – läuft nahtlos im Kreis, für GIF, Aufnahme und Clips. Für ein GIF danach oben in der Leiste auf „GIF“ klicken")
+                                            opacity: gtaSplit.sweepSpeed > 0 && !gtaSplit.rotate ? 1 : 0.45
+                                            VSwitch {
+                                                objectName: "gta-compare-gif"
+                                                checked: gtaSplit.gifSync
+                                                onToggled: checked => veyra.setPreference("compareGifSync", checked)
+                                            }
+                                        }
+                                        // Veyra City: was als Naechstes zu tun ist, solange "Passend fürs GIF" an ist.
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            visible: gtaSplit.gifSync
+                                            implicitHeight: gifStep.implicitHeight + 14
+                                            radius: Theme.rCtl
+                                            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12)
+                                            border.width: 1
+                                            border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55)
+                                            RowLayout {
+                                                id: gifStep
+                                                anchors.left: parent.left; anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.leftMargin: 10; anchors.rightMargin: 10
+                                                spacing: 8
+                                                VIcon { name: "film"; size: 16; color: Theme.accent; Layout.alignment: Qt.AlignTop }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    wrapMode: Text.Wrap
+                                                    color: Theme.t1
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold
+                                                    text: (veyra.gifState || {}).busy === true ? qsTr("GIF wird erstellt …")
+                                                        : root.gifLoopWaiting ? qsTr("Gleich geht's los – das GIF wird gespeichert, sobald die Linie bei „Vorher“ ankommt …")
+                                                        : gtaSplit.rotate ? qsTr("Funktioniert nur ohne „Im Kreis drehen“")
+                                                        : gtaSplit.sweepSpeed <= 0 ? qsTr("Schritt 1: „Automatisch verschieben“ oben einschalten (beliebiger Wert)")
+                                                        : !veyra.replayEnabled ? qsTr("GIF braucht die Sofortwiederholung – bitte einschalten")
+                                                        : qsTr("Jetzt oben in der Leiste auf „GIF“ klicken – gespeichert wird automatisch genau ein Durchgang Vorher → Nachher → Vorher (%1 s)").arg(root.gifSeconds)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 4
+                                        spacing: 3
+                                        visible: veyra.compareMode !== 0
+                                        Text { text: qsTr("Vergleichsbild"); color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.Wrap
+                                            text: qsTr("Wenn NR mit niedriger Latenz zuerst läuft, ist \"Vor Verbesserung\" das hochskalierte Original, kein eigener Super-Resolution-Vergleich")
+                                            color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
+                                        }
+                                        VSeg {
+                                            Layout.topMargin: 3
+                                            objectName: "gta-compare-base"
+                                            options: [{ id: "0", label: qsTr("Eingang") }, { id: "1", label: qsTr("Vor Verbesserung") }]
+                                            current: veyra.compareBase ? "1" : "0"
+                                            onPicked: id => veyra.compareBase = id === "1"
+                                        }
+                                    }
+                                }
+                            }
+                            CitySection { objectName: "gta-sec-looks"; title: qsTr("Vice-City-Looks"); hint: qsTr("Ein-Klick-Bildstile für GTA VI"); foldable: false }
                             // Veyra City: Vice-City-Looks - fertige Werte für Veyras Farb-Engine (Licht, Farbe,
                             // Effekte, Kurven, Mischer, Farbkorrektur, Licht & Schärfe). Werte in CityLooks.js.
                             // Eigene Looks sind die Farb-Presets der Farbe-Karte (gemeinsamer Speicher).
@@ -3532,6 +4508,7 @@ VPage {
                                 readonly property bool openLut: veyra.preferences.gtaOpenLut !== false
                                 readonly property bool openLens: veyra.preferences.gtaOpenLens !== false
                                 readonly property bool openExperimental: veyra.preferences.gtaOpenExperimental === true
+                                readonly property bool openComic: veyra.preferences.gtaOpenComic === true   // Veyra City [147]
                                 // Feinregler eines Effekts aufgeklappt? (bloom, ghosts, halo, star) - startet zugeklappt.
                                 function fxOpen(name) { return veyra.preferences["gtaOpenFx_" + name] === true }
                                 readonly property var fxDefaults: ({ sharpen: 0, bloom: 0, bloomThreshold: 0.6 })
@@ -3544,6 +4521,7 @@ VPage {
                                     starburst: 0, starThreshold: 0.8, starRays: 6, starLength: 1, starRotation: 0, starChroma: 0.5,
                                     anamorphic: 0, halation: 0, chromaShift: 0, vignette: 0, grain: 0, godRays: 0, autoExposure: 0,
                                     godRaysSmoothing: 2, godRaysThreshold: 0.7, godRaysLength: 0.6,
+                                    anamorphicThreshold: 0.8, sharpenNoise: 0,
                                     policeLights: 25, wantedGlow: 0, wantedTest: 0, policeMode: 3, policeSpeed: 1.2, policeRegular: 0.35, policeReach: 0.5,
                                     elsGlow: 1, elsReach: 1, elsWantedOnly: 0, combatOn: 1, shotPunch: 1, combatLook: 1, hitFx: 1,
                                     elsOn: 1, ampelGlow: 0, ampelOn: 1, shotPunchOn: 1, combatLookOn: 1, hitFxOn: 1,
@@ -3552,7 +4530,12 @@ VPage {
                                     combatTint: 1, combatContrast: 1, combatDesat: 1, combatVignette: 1, combatGrain: 1,
                                     hitRed: 1, hitDesat: 1, hitBlur: 1, hitChroma: 1, hitBlood: 1,
                                     markerKick: 1, killDesat: 1, killVignette: 1, markerZoom: 1, markerTint: 1,
-                                    fovZoom: 0, fovOn: 1, searchSpot: 1, searchGrade: 1, searchVignette: 1
+                                    fovZoom: 0, fovOn: 1, searchSpot: 1, searchGrade: 1, searchVignette: 1,
+                                    // Veyra City [147]: Comic (wie kColorLensSpecs)
+                                    ink: 0, inkWidth: 1, inkEdge: 0.03, inkTint: 0.3, paint: 0, paintSize: 1.5,
+                                    poster: 0, posterLevels: 6, posterSoft: 0.8, comicOn: 1, inkOn: 1, paintOn: 1, posterOn: 1,
+                                    // Veyra City [152]: Bloom-Farbe und Explosionslicht
+                                    bloomColor: 1, fireLight: 0, fireRadius: 1, fireThreshold: 0.5, fireOn: 1
                                 })
                                 function fxDefault(key) { return gtaLooks.fxDefaults[key] !== undefined ? gtaLooks.fxDefaults[key] : (gtaLooks.lensDefaults[key] || 0) }
                                 function fxValue(key) { return gtaLooks.cs[key] !== undefined ? gtaLooks.cs[key] : gtaLooks.fxDefault(key) }
@@ -3582,6 +4565,8 @@ VPage {
                                     if (look && keepFx) for (const key of Looks.fixedKeys) if (key in values) values[key] = gtaLooks.fxValue(key)
                                     // Looks ohne eigene Glättung bekommen den Standard (2) zurück.
                                     if (look && !keepFx && values.godRaysSmoothing === undefined) values.godRaysSmoothing = 2
+                                    // Veyra City [147]: Looks ohne Comic schalten Konturen, gemalte Flächen und Farbstufen aus.
+                                    if (look && !keepFx) for (const key in Looks.comicOff) if (!(key in values)) values[key] = Looks.comicOff[key]
                                     // Aus: Farbstimmung zurück, auch Schärfe und Bloom.
                                     veyra.applyCityLook(values)
                                     // Veyra City: Effekte, die im Look auf 0 stehen, bekommen keinen Haken (aus); die anderen einen.
@@ -3601,6 +4586,13 @@ VPage {
                                 function restoreFx() {
                                     if (gtaLooks.fxReady || gtaLooks.csIndex < 0) return
                                     const p = veyra.preferences
+                                    // Veyra City [133]: neues Profil - den gewählten Look (Standard: Fake-NR-Look Stark) einmal
+                                    // ganz anwenden (Farbe, LUT, Effekte); die gespeicherten Effekt-Werte folgen gleich danach.
+                                    if (p.cityApplyLookOnStart === true) {
+                                        veyra.setPreference("cityApplyLookOnStart", false)
+                                        if (gtaLooks.current !== "" && !gtaLooks.current.startsWith("custom:"))
+                                            gtaLooks.apply(gtaLooks.current, gtaLooks.amount, false)
+                                    }
                                     for (const key in gtaLooks.fxPrefsAll) {
                                         const v = p[gtaLooks.fxPrefsAll[key]]
                                         if (v !== undefined && Math.abs(gtaLooks.fxValue(key) - v) > 1e-4) veyra.setColourParameter(key, v)
@@ -3811,279 +4803,10 @@ VPage {
                                                 onPicked: id => veyra.setColourAfterNr(id === "post")
                                             }
                                         }
-                                        // Vergleich (vorher im Reiter Anzeige). Veyra City: Text oben, Auswahl darunter - so springt nichts.
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 3
-                                            Text { text: qsTr("Vergleich Original / verbessert"); color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.Wrap
-                                                text: qsTr("Teilen: im Bild mit gedrückter linker Maustaste die Trennlinie ziehen (links Original, rechts verbessert). Beim Vergleich pausiert die Frame-Generation.")
-                                                color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
-                                            }
-                                            VSeg {
-                                                Layout.topMargin: 3
-                                                objectName: "gta-compare"
-                                                options: [{ id: "0", label: qsTr("Aus") }, { id: "2", label: qsTr("Teilen") }, { id: "1", label: qsTr("Nur Original") }]
-                                                current: String(veyra.compareMode)
-                                                onPicked: id => veyra.compareMode = Number(id)
-                                            }
-                                        }
-                                        // Veyra City: Teilen - Richtung (senkrecht/waagerecht), Lage der Trennung und Trennlinie im Bild.
-                                        ColumnLayout {
-                                            id: gtaSplit
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: 12
-                                            spacing: 4
-                                            visible: veyra.compareMode === 2
-                                            readonly property bool lineAlways: veyra.preferences.compareLineAlways === true
-                                            // Drehung in Grad (0..180): 0 = senkrecht (links Original), 90 = waagerecht (oben Original),
-                                            // 180 = senkrecht (rechts Original).
-                                            readonly property real angle: Math.max(0, Math.min(180, Number(veyra.preferences.compareAngle || 0)))
-                                            // Diagonale: Veyra rechnet im Bild selbst, 45 Grad laeuft also immer genau von Ecke zu Ecke.
-                                            readonly property real diag: 45
-                                            property bool dragging: false
-                                            property real pendingAngle: 0   // zuletzt gezogener Winkel, gespeichert beim Loslassen
-                                            // Die Linie erscheint beim Verschieben/Drehen und bleibt, wenn "immer zeigen" an ist.
-                                            // Automatisch verschieben zeigt die Linie nicht - nur selbst verschieben/drehen oder "immer zeigen".
-                                            function applyStyle() { veyra.setCompareStyle(false, lineAlways || dragging); veyra.setCompareLabels(labels); if (!rotating) veyra.setCompareAngle(angle) }
-                                            // Veyra City: Beschriftung beider Seiten (Schalter, gespeichert). Programm auf Deutsch: Vorher/Nachher,
-                                            // sonst Before/After (Stil 1 bzw. 2 im Bild).
-                                            readonly property bool labelsOn: Number(veyra.preferences.compareLabels || 0) > 0
-                                            readonly property int labels: labelsOn ? (String(veyra.uiLanguage || "").startsWith("de") ? 1 : 2) : 0
-                                            onLabelsChanged: veyra.setCompareLabels(labels)
-                                            onLineAlwaysChanged: applyStyle()
-                                            onDraggingChanged: applyStyle()
-                                            // Veyra City: Linie automatisch hin und her (0 = aus). Ein Durchgang dauert 40 s / Geschwindigkeit:
-                                            // 0,2 = 200 s, 1 = 40 s, 5 = 8 s, 10 = 4 s.
-                                            property real sweepSpeed: 0
-                                            property real sweepPos: 0.5
-                                            property int sweepDir: 1
-                                            // Pause am Ende (Sekunden, gespeichert): die Linie bleibt am Rand kurz stehen.
-                                            readonly property real sweepPause: veyra.preferences.comparePause !== undefined ? veyra.preferences.comparePause : 0
-                                            property real pauseLeft: 0
-                                            // Veyra City: im Kreis drehen (gespeichert) - statt hin und her dreht sich die Linie um die
-                                            // Bildmitte, eine Umdrehung dauert 40 s / Geschwindigkeit; Pause bei jeder Vierteldrehung.
-                                            readonly property bool rotate: veyra.preferences.compareRotate === true
-                                            readonly property bool rotating: rotate && sweepSpeed > 0 && veyra.compareMode === 2
-                                            property real rotAngle: 0
-                                            // Erst nach dem Umschalten ausführen: setCompareSplit meldet den Vergleich neu, und "rotating"
-                                            // hängt selbst am Vergleich - direkt aufgerufen gab das eine Endlosschleife (Binding loop).
-                                            function applyRotating() {
-                                                if (rotating) { rotAngle = angle; pauseLeft = 0; sweepPos = 0.5; veyra.setCompareSplit(0.5) }
-                                                else veyra.setCompareAngle(angle)
-                                            }
-                                            onRotatingChanged: Qt.callLater(applyRotating)
-                                            // Beim Ausschalten springt die Linie zurueck auf die Mitte (Standard).
-                                            onSweepSpeedChanged: {
-                                                if (sweepSpeed > 0) { if (!sweepTimer.running && !rotate) sweepPos = veyra.compareSplit }
-                                                else { veyra.setCompareSplit(0.5); sweepPos = 0.5; sweepDir = 1 }
-                                            }
-                                            Timer {
-                                                id: sweepTimer
-                                                interval: 16
-                                                repeat: true
-                                                running: veyra.compareMode === 2 && gtaSplit.sweepSpeed > 0
-                                                property double last: 0
-                                                onRunningChanged: last = Date.now()
-                                                onTriggered: {
-                                                    const now = Date.now()
-                                                    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now
-                                                    if (gtaSplit.pauseLeft > 0) { gtaSplit.pauseLeft -= dt; return }
-                                                    if (gtaSplit.rotate) {
-                                                        let a = gtaSplit.rotAngle + dt * gtaSplit.sweepSpeed * 9
-                                                        if (gtaSplit.sweepPause > 0 && Math.floor(a / 90) !== Math.floor(gtaSplit.rotAngle / 90)) {
-                                                            a = Math.floor(a / 90) * 90; gtaSplit.pauseLeft = gtaSplit.sweepPause
-                                                        }
-                                                        a = a % 360
-                                                        gtaSplit.rotAngle = a
-                                                        veyra.setCompareAngle(a)
-                                                        return
-                                                    }
-                                                    let p = gtaSplit.sweepPos + gtaSplit.sweepDir * dt * gtaSplit.sweepSpeed / 40
-                                                    if (p >= 1) { p = 1; gtaSplit.sweepDir = -1; gtaSplit.pauseLeft = gtaSplit.sweepPause }
-                                                    else if (p <= 0) { p = 0; gtaSplit.sweepDir = 1; gtaSplit.pauseLeft = gtaSplit.sweepPause }
-                                                    gtaSplit.sweepPos = p
-                                                    veyra.setCompareSplit(p)
-                                                }
-                                            }
-                                            onAngleChanged: { if (rotating) rotAngle = angle; veyra.setCompareAngle(angle) }
-                                            Component.onCompleted: applyStyle()
-                                            // Veyra City: Trennlinie immer zeigen - ganz oben.
-                                            VRow {
-                                                Layout.fillWidth: true
-                                                label: qsTr("Trennlinie immer zeigen")
-                                                hint: qsTr("Aus = die Linie erscheint nur, wenn du sie selbst verschiebst oder drehst")
-                                                VSwitch {
-                                                    objectName: "gta-compare-line"
-                                                    checked: gtaSplit.lineAlways
-                                                    onToggled: checked => veyra.setPreference("compareLineAlways", checked)
-                                                }
-                                            }
-                                            // Veyra City: Beschriftung im Bild - links unten das Original, gleich neben der Linie das Bearbeitete.
-                                            VRow {
-                                                Layout.fillWidth: true
-                                                label: qsTr("Beschriftung im Bild")
-                                                hint: qsTr("Original in der Ecke, bearbeitet gleich neben der Trennlinie - wandert mit der Linie mit und ist auch in Aufnahmen zu sehen")
-                                                VSwitch {
-                                                    objectName: "gta-compare-labels"
-                                                    checked: gtaSplit.labelsOn
-                                                    onToggled: checked => veyra.setPreference("compareLabels", checked ? 1 : 0)
-                                                }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                Text { Layout.fillWidth: true; text: qsTr("Richtung"); color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 12 }
-                                                Repeater {
-                                                    model: [{ a: 0, tip: qsTr("Senkrecht teilen: links Original, rechts verbessert") },
-                                                            { a: 90, tip: qsTr("Waagerecht teilen: oben Original, unten verbessert") },
-                                                            { a: -1, tip: qsTr("Diagonal teilen: von Ecke zu Ecke") }]
-                                                    delegate: Rectangle {
-                                                        id: dirBtn
-                                                        required property var modelData
-                                                        readonly property real preset: modelData.a < 0 ? gtaSplit.diag : modelData.a
-                                                        readonly property bool active: Math.abs(gtaSplit.angle - preset) < 0.05
-                                                        readonly property color ink: active ? Theme.accent : Theme.t2
-                                                        implicitWidth: 32; implicitHeight: 26; radius: 7
-                                                        color: active ? Theme.accentSoft : dirHover.hovered ? Theme.tint(0.10) : Theme.tint(0.04)
-                                                        border.width: 1
-                                                        border.color: active || dirHover.hovered ? Theme.accent : Theme.stroke2
-                                                        // Symbol: Bildrahmen mit der Linie in der jeweiligen Richtung.
-                                                        Rectangle {
-                                                            id: dirFrame
-                                                            anchors.centerIn: parent
-                                                            width: 18; height: 12; radius: 2
-                                                            color: "transparent"
-                                                            border.width: 1.5; border.color: dirBtn.ink
-                                                            clip: true
-                                                            Rectangle {
-                                                                anchors.centerIn: parent
-                                                                width: 1.5
-                                                                height: Math.sqrt(dirFrame.width * dirFrame.width + dirFrame.height * dirFrame.height)
-                                                                rotation: dirBtn.modelData.a < 0 ? Math.atan2(dirFrame.width, dirFrame.height) * 180 / Math.PI : dirBtn.preset
-                                                                color: dirBtn.ink
-                                                            }
-                                                        }
-                                                        HoverHandler { id: dirHover; cursorShape: Qt.PointingHandCursor }
-                                                        TapHandler { onTapped: veyra.setPreference("compareAngle", Math.round(dirBtn.preset * 10) / 10) }
-                                                        ToolTip.visible: dirHover.hovered
-                                                        ToolTip.text: dirBtn.modelData.tip
-                                                    }
-                                                }
-                                            }
-                                            VRow {
-                                                Layout.fillWidth: true
-                                                label: qsTr("Linienposition")
-                                                value: Math.round(veyra.compareSplit * 100) + " %"
-                                                VSlider {
-                                                    implicitWidth: 150
-                                                    from: 0; to: 100
-                                                    value: veyra.compareSplit * 100
-                                                    resettable: true; defaultValue: 50
-                                                    onMoved: v => veyra.setCompareSplit(v / 100)
-                                                    onDraggingChanged: gtaSplit.dragging = dragging
-                                                }
-                                            }
-                                            // Veyra City: Linie drehen (0..180 Grad) - rastet ein bei 45 (Ecke zu Ecke), 90 (waagerecht), 135 und 180.
-                                            VRow {
-                                                Layout.fillWidth: true
-                                                label: qsTr("Linie drehen")
-                                                value: Math.round(gtaAngleSlider.value) + "°"
-                                                VSlider {
-                                                    id: gtaAngleSlider
-                                                    implicitWidth: 150
-                                                    from: 0; to: 180
-                                                    value: gtaSplit.angle
-                                                    resettable: true; defaultValue: 0
-                                                    // Fangbereich gross genug, dass man die Punkte beim Ziehen auch trifft (vorher 3 Grad = 1 Pixel).
-                                                    detentRange: 8
-                                                    detents: [45, 90, 135, 180]
-                                                    onMoved: v => {
-                                                        gtaSplit.pendingAngle = v
-                                                        veyra.setCompareAngle(v)
-                                                        if (!dragging) veyra.setPreference("compareAngle", Math.round(v * 10) / 10)
-                                                    }
-                                                    onDraggingChanged: {
-                                                        if (dragging) gtaSplit.pendingAngle = gtaSplit.angle
-                                                        gtaSplit.dragging = dragging
-                                                        if (!dragging) veyra.setPreference("compareAngle", Math.round(gtaSplit.pendingAngle * 10) / 10)
-                                                    }
-                                                }
-                                            }
-                                            // Veyra City: Linie laeuft automatisch hin und her - Geschwindigkeit 0 (aus) bis 10.
-                                            VRow {
-                                                Layout.fillWidth: true
-                                                label: qsTr("Automatisch verschieben")
-                                                hint: qsTr("Die Linie läuft von selbst hin und her - 0 = aus, höher = schneller")
-                                                value: gtaSplit.sweepSpeed > 0 ? gtaSplit.sweepSpeed.toFixed(1) : qsTr("Aus")
-                                                VSlider {
-                                                    implicitWidth: 150
-                                                    from: 0; to: 10
-                                                    stepSize: 0.1   // rastet in Zehnteln ein - 0,2 / 0,5 usw. trifft man leicht
-                                                    // Rastpunkte: 0,5 (langsam), 1 (Standard), 2, 3 und 5 (schnell).
-                                                    detents: [0.5, 1, 2, 3, 5]
-                                                    detentRange: 0.2
-                                                    value: gtaSplit.sweepSpeed
-                                                    resettable: true; defaultValue: 0
-                                                    onMoved: v => gtaSplit.sweepSpeed = Math.round(v * 10) / 10
-                                                }
-                                            }
-                                            // Veyra City: im Kreis drehen statt hin und her (360 Grad).
-                                            VRow {
-                                                Layout.fillWidth: true
-                                                label: qsTr("Im Kreis drehen")
-                                                hint: qsTr("Statt hin und her dreht sich die Linie rundherum (360°) um die Bildmitte - die Pause gilt bei jeder Vierteldrehung")
-                                                opacity: gtaSplit.sweepSpeed > 0 ? 1 : 0.45
-                                                VSwitch {
-                                                    objectName: "gta-compare-rotate"
-                                                    checked: gtaSplit.rotate
-                                                    onToggled: checked => veyra.setPreference("compareRotate", checked)
-                                                }
-                                            }
-                                            VRow {
-                                                Layout.fillWidth: true
-                                                label: qsTr("Pause am Ende")
-                                                hint: qsTr("Die Linie bleibt am Rand kurz stehen, bevor sie zurückläuft - 0 = keine Pause")
-                                                value: gtaSplit.sweepPause > 0 ? qsTr("%1 s").arg(gtaSplit.sweepPause.toFixed(1)) : qsTr("Aus")
-                                                opacity: gtaSplit.sweepSpeed > 0 ? 1 : 0.45
-                                                VSlider {
-                                                    implicitWidth: 150
-                                                    from: 0; to: 5
-                                                    stepSize: 0.1
-                                                    // Rastpunkte: 0,5 / 1 / 2 / 3 Sekunden.
-                                                    detents: [0.5, 1, 2, 3]
-                                                    detentRange: 0.15
-                                                    value: gtaSplit.sweepPause
-                                                    resettable: true; defaultValue: 0
-                                                    onMoved: v => veyra.setPreference("comparePause", Math.round(v * 10) / 10)
-                                                }
-                                            }
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            Layout.topMargin: 4
-                                            spacing: 3
-                                            visible: veyra.compareMode !== 0
-                                            Text { text: qsTr("Vergleichsbild"); color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.Wrap
-                                                text: qsTr("Wenn NR mit niedriger Latenz zuerst läuft, ist \"Vor Verbesserung\" das hochskalierte Original, kein eigener Super-Resolution-Vergleich")
-                                                color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
-                                            }
-                                            VSeg {
-                                                Layout.topMargin: 3
-                                                objectName: "gta-compare-base"
-                                                options: [{ id: "0", label: qsTr("Eingang") }, { id: "1", label: qsTr("Vor Verbesserung") }]
-                                                current: veyra.compareBase ? "1" : "0"
-                                                onPicked: id => veyra.compareBase = id === "1"
-                                            }
-                                        }
                                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.stroke }
                                     }
                                     GridLayout {
+                                        objectName: "gta-look-tiles"
                                         Layout.fillWidth: true
                                         columns: 2
                                         columnSpacing: 8; rowSpacing: 8
@@ -4143,7 +4866,10 @@ VPage {
                                                         onDuplicateRequested: veyra.duplicateColourLook(modelData.index)
                                                         onOverwriteRequested: veyra.saveColourLook(modelData.name, true)
                                                         onDeleteRequested: {
-                                                            if (veyra.deleteColourLook(modelData.index) && gtaLooks.current === lookId) veyra.setPreference("gtaLook", "")
+                                                            // [149]: erst alles merken - das Löschen entfernt diese Kachel sofort,
+                                                            // danach waren gtaLooks und lookId nicht mehr erreichbar (Fehler im Log).
+                                                            const bridge = veyra, wasActive = active, index = modelData.index
+                                                            if (bridge.deleteColourLook(index) && wasActive) bridge.setPreference("gtaLook", "")
                                                         }
                                                     }
                                                 }
@@ -4310,7 +5036,8 @@ VPage {
                                         visible: gtaLooks.openLight
                                         Repeater {
                                             model: [
-                                                { key: "sharpen", label: qsTr("Schärfe"), tip: qsTr("Kanten knackiger"), to: 2, inputMax: 100, bit: 11, detent: 1 },
+                                                { key: "sharpen", label: qsTr("Schärfe"), tip: qsTr("Kanten knackiger"), to: 2, inputMax: 100, bit: 11, detent: 1, sub: "sharpen" },
+                                                { key: "sharpenNoise", label: qsTr("Rauschschutz"), tip: qsTr("höher = Rauschen in dunklen Bereichen und in der Ferne wird nicht mitgeschärft, echte Kanten bleiben scharf · 0 = aus"), to: 100, whole: true, follow: 11, base: "sharpen", under: "sharpen" },
                                                 { key: "fovZoom", label: qsTr("FOV"), tip: qsTr("engeres Sichtfeld: das Bild wird zur Mitte hin vergrößert (in Prozent) · HUD-Ränder werden mit abgeschnitten · 0 = aus"), to: 30, inputMax: 100, detent: 0, toggle: "fovOn" },
                                                 { key: "chromaShift", label: qsTr("Aberration"), tip: qsTr("chromatisch: Farbsaum zum Bildrand hin"), to: 2, inputMax: 100, bit: 22, detent: 1 },
                                                 { key: "vignette", label: qsTr("Vignette"), tip: qsTr("Ränder etwas dunkler"), to: 2, inputMax: 100, bit: 23, detent: 1 },
@@ -4350,11 +5077,17 @@ VPage {
                                                 { key: "autoExposure", label: qsTr("Auto-Belichtung"), tip: qsTr("passt sich langsam an hell und dunkel an"), to: 2, inputMax: 100, bit: 27, detent: 1 },
                                                 { key: "bloom", label: qsTr("Bloom"), tip: qsTr("Lichter leuchten weich"), to: 2, inputMax: 100, bit: 12, detent: 1, sub: "bloom" },
                                                 { key: "bloomThreshold", label: qsTr("Bloom-Schwelle"), tip: qsTr("niedriger = mehr leuchtet"), to: 1, follow: 12, base: "bloom", under: "bloom" },
-                                                { key: "anamorphic", label: qsTr("Anamorphe Streifen"), tip: qsTr("waagerechte Lichtstreifen wie im Kino"), to: 2, inputMax: 100, bit: 20, detent: 1 },
+                                                { key: "bloomColor", label: qsTr("Bloom-Farbe"), tip: qsTr("0 = weißes Leuchten · 1 = in der Farbe des Lichts (rot, orange, blau …)"), to: 1, follow: 12, base: "bloom", under: "bloom" },
+                                                { key: "anamorphic", label: qsTr("Anamorphe Streifen"), tip: qsTr("waagerechte Lichtstreifen wie im Kino"), to: 2, inputMax: 100, bit: 20, detent: 1, sub: "streak" },
+                                                { key: "anamorphicThreshold", label: qsTr("Streifen-Schwelle"), tip: qsTr("höher = weniger Streifen, nur die hellsten Lichter · über 1 nur noch sehr helle HDR-Lichter"), to: 2, follow: 20, base: "anamorphic", under: "streak" },
                                                 { key: "godRays", label: qsTr("Lichtstrahlen"), tip: qsTr("Strahlen von Sonne und hellem Himmel"), to: 2, inputMax: 100, bit: 25, detent: 1, sub: "rays" },
-                                                { key: "godRaysThreshold", label: qsTr("Strahlen-Schwelle"), tip: qsTr("höher = nur die hellsten Lichter strahlen"), to: 1, follow: 25, base: "godRays", under: "rays" },
+                                                { key: "godRaysThreshold", label: qsTr("Strahlen-Schwelle"), tip: qsTr("höher = weniger Strahlen, nur die hellsten Lichter · über 1 nur noch sehr helle HDR-Lichter"), to: 2, follow: 25, base: "godRays", under: "rays" },
                                                 { key: "godRaysLength", label: qsTr("Strahlen-Länge"), tip: qsTr("wie weit die Strahlen zum Licht reichen"), from: 0.1, to: 1, follow: 25, base: "godRays", under: "rays" },
-                                                { key: "godRaysSmoothing", label: qsTr("Glättung"), tip: qsTr("etwa Sekunden · 0 = Strahlen folgen sofort · höher = ruhiger"), to: 10, follow: 25, base: "godRays", under: "rays" }
+                                                { key: "godRaysSmoothing", label: qsTr("Glättung"), tip: qsTr("etwa Sekunden · 0 = Strahlen folgen sofort · höher = ruhiger"), to: 10, follow: 25, base: "godRays", under: "rays" },
+                                                // Veyra City [152]: Explosionslicht (Haken als Wert fireOn, läuft in ColorDetailPass)
+                                                { key: "fireLight", label: qsTr("Explosionslicht"), tip: qsTr("Explosionen und Feuer werfen ihr farbiges Licht weit auf Boden, Autos und Wände · 0 = aus · 1 = Standard"), to: 2, inputMax: 100, detent: 1, toggle: "fireOn", sub: "fire" },
+                                                { key: "fireRadius", label: qsTr("Radius"), tip: qsTr("wie weit das Licht reicht · 1 = Standard"), from: 0.3, to: 3, detent: 1, base: "fireLight", under: "fire", followToggle: "fireOn" },
+                                                { key: "fireThreshold", label: qsTr("Explosionslicht-Schwelle"), tip: qsTr("höher = nur sehr helle Flächen wie Explosionen · niedriger = auch kleineres Feuer"), to: 1, base: "fireLight", under: "fire", followToggle: "fireOn" }
                                             ]
                                             delegate: CityFxLine {
                                                 required property var modelData
@@ -4405,6 +5138,49 @@ VPage {
                                                     { key: "starRotation", label: qsTr("Drehung"), tip: qsTr("Grad"), to: 180, whole: true, follow: 18, base: "starburst", under: "star" },
                                                     { key: "starChroma", label: qsTr("Farbsaum"), tip: qsTr("Farbe zum Ende der Strahlen"), to: 1, follow: 18, base: "starburst", under: "star" },
                                                     { key: "halation", label: qsTr("Halation"), tip: qsTr("rötlicher Schimmer um helle Kanten"), to: 2, inputMax: 100, bit: 21, detent: 1 }
+                                                ]
+                                                delegate: CityFxLine {
+                                                    required property var modelData
+                                                    looks: gtaLooks
+                                                    spec: modelData
+                                                    groups: [15, 19]
+                                                }
+                                            }
+                                        }
+                                        // Veyra City [147]: Comic (GTA-Artwork-Stil) - unten in Experimentell, eigener Schalter (comicOn,
+                                        // ein Wert, kein Bit), startet zugeklappt. Konturen, gemalte Flächen und Farbstufen (CityLensCompose).
+                                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 2; implicitHeight: 1; color: Theme.stroke; opacity: 0.6 }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.topMargin: 2
+                                            spacing: 6
+                                            VIcon { name: "palette"; size: 13; color: Theme.accent }
+                                            Text { text: qsTr("Comic"); color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                            Item { Layout.fillWidth: true }
+                                            Text { text: qsTr("GTA-Artwork-Stil"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 10 }
+                                            VSwitch {
+                                                objectName: "gta-comic-enabled"
+                                                opacity: gtaLooks.isOff(15) || gtaLooks.isOff(19) ? 0.55 : 1
+                                                checked: gtaLooks.fxValue("comicOn") > 0.5
+                                                onToggled: checked => veyra.setColourParameter("comicOn", checked ? 1 : 0)
+                                            }
+                                            CollapseBox { open: gtaLooks.openComic; onClicked: veyra.setPreference("gtaOpenComic", !gtaLooks.openComic) }
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            visible: gtaLooks.openComic
+                                            Repeater {
+                                                model: [
+                                                    { key: "ink", label: qsTr("Konturen"), tip: qsTr("dunkle, gezeichnete Linien an den Kanten wie Tusche · 0 = aus · 1 = Standard · höher = mehr und kräftigere Linien"), to: 2, detent: 1, toggle: "inkOn", followToggle: "comicOn", sub: "ink" },
+                                                    { key: "inkWidth", label: qsTr("Linien-Dicke"), tip: qsTr("1 = Standard"), from: 0.5, to: 4, detent: 1, base: "ink", under: "ink", followToggle: "inkOn" },
+                                                    { key: "inkEdge", label: qsTr("Konturen-Schwelle"), tip: qsTr("höher = nur deutliche Kanten, weniger Linien in Laub und Rauschen"), from: 0.005, to: 0.3, base: "ink", under: "ink", followToggle: "inkOn" },
+                                                    { key: "inkTint", label: qsTr("Linien-Farbe"), tip: qsTr("0 = schwarz · 1 = dunkle Farbe des Bilds"), to: 1, base: "ink", under: "ink", followToggle: "inkOn" },
+                                                    { key: "paint", label: qsTr("Gemalte Flächen"), tip: qsTr("glättet Flächen wie gemalt, Kanten bleiben scharf · 0 = aus · 1 = Standard · höher = gröber"), to: 2, detent: 1, toggle: "paintOn", followToggle: "comicOn", sub: "paint" },
+                                                    { key: "paintSize", label: qsTr("Pinselgröße"), tip: qsTr("größer = gröbere, flächigere Pinselstriche"), from: 0.5, to: 4, detent: 1, base: "paint", under: "paint", followToggle: "paintOn" },
+                                                    { key: "poster", label: qsTr("Farbstufen"), tip: qsTr("harte Licht- und Schattenstufen wie beim Cel-Shading · 0 = aus · 1 = Standard · höher = härter"), to: 2, detent: 1, toggle: "posterOn", followToggle: "comicOn", sub: "poster" },
+                                                    { key: "posterLevels", label: qsTr("Anzahl Stufen"), tip: qsTr("weniger = härter"), from: 2, to: 12, whole: true, base: "poster", under: "poster", followToggle: "posterOn" },
+                                                    { key: "posterSoft", label: qsTr("Weichheit"), tip: qsTr("0 = harte Kanten zwischen den Stufen"), to: 1, base: "poster", under: "poster", followToggle: "posterOn" }
                                                 ]
                                                 delegate: CityFxLine {
                                                     required property var modelData
@@ -4493,7 +5269,7 @@ VPage {
                                 }
                             }
 
-                            CitySection { title: qsTr("HUD-Schutz"); hint: qsTr("Minimap, Anzeigen und Untertitel scharf halten"); foldable: false }
+                            CitySection { objectName: "gta-sec-hud"; title: qsTr("HUD-Schutz"); hint: qsTr("Minimap, Anzeigen und Untertitel scharf halten"); foldable: false }
                             // Veyra City: HUD-Schutz. Eigene Bereiche (max. 4, Grenze der Engine), quellnormiert
                             // gespeichert in prefs "gtaHudRegions"; die eingeschalteten gehen als HUD-Bereiche an die
                             // Frame-Generation. Abgerundet und Dreieck schützen ihren umgebenden Rahmen.
@@ -4930,7 +5706,7 @@ VPage {
                                 }
                             }
 
-                            CitySection { title: qsTr("Fahndungs-Look"); hint: qsTr("Reagiert auf die Polizei-Sterne"); foldable: false }
+                            CitySection { id: wantedSection; objectName: "gta-sec-wanted"; title: qsTr("Fahndungs-Look"); hint: qsTr("Reagiert auf die Polizei-Sterne"); foldable: false }
                             // Veyra City: Fahndungs-Look - Gruppe 30. CityWanted erkennt die Fahndungssterne oben rechts
                             // (und die rote/blaue Kompassleiste); Blaulicht am Rand (28) und roter Schimmer bei roten
                             // Sternen (29). Werte liegen in den Farb-Einstellungen wie Linse & Lichter (gtaLooks).
@@ -5096,7 +5872,7 @@ VPage {
                                 }
                             }
 
-                            CitySection { title: qsTr("Kampf-FX"); hint: qsTr("Reagiert auf Schüsse und Treffer"); foldable: false }
+                            CitySection { objectName: "gta-sec-combat"; title: qsTr("Kampf-FX"); hint: qsTr("Reagiert auf Schüsse und Treffer"); foldable: false }
                             // Veyra City: Kampf-FX - CityWanted erkennt Schüsse an der Munitionsanzeige oben rechts und Treffer
                             // an der Lebensleiste oben links. Schalter combatOn, Stärken 0 = aus, 1 = Standard, bis 5.
                             Rectangle {
@@ -5187,10 +5963,10 @@ VPage {
                                 }
                             }
 
-                            CitySection { title: qsTr("Fahr-Look"); hint: qsTr("Dynamischer Look beim Fahren"); foldable: false }
+                            CitySection { objectName: "gta-sec-drive"; title: qsTr("Fahr-Look"); hint: qsTr("Dynamischer Look beim Fahren"); foldable: false }
                             GtaSoon { glyph: "play"; hue: "#F39A52"; name: qsTr("Fahr-Look"); note: qsTr("Erkennt Fahrten über die Minimap und passt das Bild an") }
 
-                            CitySection { title: qsTr("Kino & Foto"); hint: qsTr("Filmlook und Screenshots"); foldable: false }
+                            CitySection { objectName: "gta-sec-cinema"; title: qsTr("Kino & Foto"); hint: qsTr("Filmlook und Screenshots"); foldable: false }
                             GtaSoon { glyph: "video"; hue: "#A47FD8"; name: qsTr("Kino-Modus"); note: qsTr("Kino-Balken, Filmkorn, Screenshot mit Veyra-City-Signatur") }
                         }
 

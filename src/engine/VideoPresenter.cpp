@@ -3,6 +3,7 @@
 #include "veyra/engine/DoviCurveAdapter.h" // custom: Dolby Vision level 1 -> curve
 #include "veyra/diagnostics/PresentCallTrace.h"
 #include "veyra/engine/PresentationGeometry.h"
+#include "veyra/engine/CaptureScale.h"   // Veyra City: Beschriftung im 9:16-Streifen
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
@@ -13,35 +14,120 @@
 #include <vector>
 #include <algorithm>
 namespace {
-// Veyra City: Beschriftung der geteilten Ansicht (Vorher/Nachher, Before/After, Original/Veyra) in einer
-// 5x7-Pixelschrift. Dasselbe Layout steht in RgbToNv12.hlsl (Aufnahme) - beide gleich halten.
-// Zeichen: A B C E F G H I L N O R T V Y; Bit (Zeile*5 + Spalte), Zeile 0 oben, Spalte 0 links.
-constexpr uint32_t kCityGlyph[15][2]={{0x631FC62Eu,0x4u},{0xE317C62Fu,0x3u},{0xA210862Eu,0x3u},{0xC217843Fu,0x7u},{0x4217843Fu,0x0u},{0xA31E862Eu,0x7u},{0x631FC631u,0x4u},{0x8842108Eu,0x3u},{0xC2108421u,0x7u},{0x631CD671u,0x4u},{0xA318C62Eu,0x3u},{0x5257C62Fu,0x4u},{0x0842109Fu,0x1u},{0x1518C631u,0x1u},{0x08422A31u,0x1u}};
+// Veyra City: Beschriftung der geteilten Ansicht (Vorher/Nachher, Before/After, Original/Veyra) in einer schmalen,
+// fetten Schrift im GTA-VI-Stil (Roboto, Staerke 700, Breite 75, auf 82 % gestaucht; OFL) als 1-Bit-Vorlage mit
+// 44 Zeilen Versalhoehe. Weiss in einer dunklen Box (wie die Pixelschrift vorher). Dasselbe steht in RgbToNv12.hlsl (Aufnahme) -
+// beide gleich halten. Zeichen: A B C E F G H I L N O R T V Y; je Zeichen kCityFontRows Zeilen, Bit x = Spalte x.
+constexpr int kCityFontRows=48,kCityFontCap=44;
+constexpr uint32_t kCityFont[15*48]={
+    0x0u, 0x0u, 0x3F000u, 0x7F800u, 0x7F800u, 0x7F800u, 0x7F800u, 0xFFC00u, 0xFFC00u, 0xFFC00u, 0xFFC00u, 0x1FFE00u,
+    0x1FFE00u, 0x1FFE00u, 0x1FFE00u, 0x3FFF00u, 0x3F7F00u, 0x3F3F00u, 0x3F3F00u, 0x7F3F80u, 0x7F3F80u, 0x7E1F80u, 0xFE1F80u, 0xFE1FC0u,
+    0xFE1FC0u, 0xFC0FC0u, 0x1FC0FC0u, 0x1FC0FE0u, 0x1FC0FE0u, 0x1FC0FE0u, 0x3FFFFE0u, 0x3FFFFF0u, 0x3FFFFF0u, 0x3FFFFF0u, 0x7FFFFF8u, 0x7FFFFF8u,
+    0x7FFFFF8u, 0x7F003F8u, 0xFF003FCu, 0xFF003FCu, 0xFE001FCu, 0xFE001FCu, 0x1FE001FEu, 0x1FE001FEu, 0x1FC000FEu, 0x1FC000FEu, 0x0u, 0x0u,
+    0x0u, 0x0u, 0x1FFF8u, 0xFFFF8u, 0x1FFFF8u, 0x3FFFF8u, 0x7FFFF8u, 0xFFFFF8u, 0xFFFFF8u, 0xFFFFF8u, 0x1FE03F8u, 0x1FE03F8u,
+    0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0xFE03F8u, 0xFE03F8u, 0xFF87F8u, 0x7FFFF8u, 0x3FFFF8u, 0x1FFFF8u,
+    0x3FFFF8u, 0x7FFFF8u, 0xFFFFF8u, 0xFE03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x3FC03F8u, 0x3FC03F8u, 0x3FC03F8u, 0x3FC03F8u, 0x1FC03F8u,
+    0x1FC03F8u, 0x1FE03F8u, 0x1FF03F8u, 0x1FFFFF8u, 0xFFFFF8u, 0xFFFFF8u, 0x7FFFF8u, 0x3FFFF8u, 0x1FFFF8u, 0x3FFF8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0xFFC00u, 0x1FFE00u, 0x7FFF80u, 0x7FFFC0u, 0xFFFFC0u, 0x1FFFFE0u, 0x1FFFFF0u, 0x3FE0FF0u, 0x3F807F0u, 0x3F807F8u,
+    0x3F803F8u, 0x7F003F8u, 0x7F003F8u, 0x7F003F8u, 0x7F003FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu,
+    0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x1FCu, 0x7F003FCu, 0x7F003FCu, 0x7F003F8u, 0x7F003F8u, 0x3F803F8u,
+    0x3F803F8u, 0x3F807F8u, 0x3FC0FF0u, 0x1FFFFF0u, 0x1FFFFE0u, 0xFFFFE0u, 0xFFFFC0u, 0x7FFF80u, 0x3FFF00u, 0xFFC00u, 0xE000u, 0x0u,
+    0x0u, 0x0u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x3F8u, 0x3F8u,
+    0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x1FFFF8u, 0x1FFFF8u, 0x1FFFF8u, 0x1FFFF8u,
+    0x1FFFF8u, 0x1FFFF8u, 0x1FFFF8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u,
+    0x3F8u, 0x3F8u, 0x3F8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0x3FFFF8u, 0x3FFFF8u, 0x3FFFF8u, 0x3FFFF8u, 0x3FFFF8u, 0x3FFFF8u, 0x3FFFF8u, 0x3FFFF8u, 0x3F8u, 0x3F8u,
+    0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x1FFFF8u, 0x1FFFF8u, 0x1FFFF8u,
+    0x1FFFF8u, 0x1FFFF8u, 0x1FFFF8u, 0x1FFFF8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u,
+    0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0xFFC00u, 0x3FFE00u, 0x7FFF80u, 0xFFFFC0u, 0x1FFFFC0u, 0x1FFFFE0u, 0x3FFFFF0u, 0x3FC1FF0u, 0x3F80FF0u, 0x7F807F8u,
+    0x7F003F8u, 0x7F003F8u, 0x7F003F8u, 0x7F003F8u, 0x3FCu, 0x3FCu, 0x3FCu, 0x3FCu, 0x3FCu, 0x3FCu, 0x3FCu, 0x7FF83FCu,
+    0x7FF83FCu, 0x7FF83FCu, 0x7FF83FCu, 0x7FF83FCu, 0x7FF83FCu, 0x7FF83FCu, 0x7F003FCu, 0x7F003FCu, 0x7F003F8u, 0x7F003F8u, 0x7F003F8u, 0x7F007F8u,
+    0x7F007F8u, 0x7F00FF0u, 0x7F81FF0u, 0x7FFFFF0u, 0x7FFFFE0u, 0x7FFFFC0u, 0x3FFFFC0u, 0x1FFFF80u, 0xFFFF00u, 0x1FFC00u, 0x3C000u, 0x0u,
+    0x0u, 0x0u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u,
+    0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFFFFFF8u, 0xFFFFFF8u, 0xFFFFFF8u, 0xFFFFFF8u,
+    0xFFFFFF8u, 0xFFFFFF8u, 0xFFFFFF8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u,
+    0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0xFE003F8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0x3F0u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u,
+    0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u,
+    0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u,
+    0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x7F8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u,
+    0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u,
+    0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u, 0x3F8u,
+    0x3F8u, 0x3F8u, 0x3F8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x7FFFF8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0xFE003F8u, 0xFE003F8u, 0xFE007F8u, 0xFE007F8u, 0xFE00FF8u, 0xFE00FF8u, 0xFE00FF8u, 0xFE01FF8u, 0xFE01FF8u, 0xFE03FF8u,
+    0xFE03FF8u, 0xFE03FF8u, 0xFE07FF8u, 0xFE07FF8u, 0xFE0FFF8u, 0xFE0FFF8u, 0xFE0FFF8u, 0xFE1FFF8u, 0xFE1FFF8u, 0xFE3FBF8u, 0xFE3FBF8u, 0xFE7F3F8u,
+    0xFE7F3F8u, 0xFE7E3F8u, 0xFEFE3F8u, 0xFEFE3F8u, 0xFFFC3F8u, 0xFFFC3F8u, 0xFFF83F8u, 0xFFF83F8u, 0xFFF83F8u, 0xFFF03F8u, 0xFFF03F8u, 0xFFE03F8u,
+    0xFFE03F8u, 0xFFE03F8u, 0xFFC03F8u, 0xFFC03F8u, 0xFF803F8u, 0xFF803F8u, 0xFF003F8u, 0xFF003F8u, 0xFF003F8u, 0xFE003F8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0xFF800u, 0x3FFE00u, 0x7FFF00u, 0xFFFF80u, 0x1FFFFC0u, 0x1FFFFE0u, 0x3FFFFE0u, 0x3FE1FF0u, 0x7F80FF0u, 0x7F807F8u,
+    0x7F007F8u, 0xFF003F8u, 0xFF003F8u, 0xFE003F8u, 0xFE003FCu, 0xFE003FCu, 0xFE003FCu, 0xFE001FCu, 0xFE001FCu, 0xFE001FCu, 0xFE001FCu, 0xFE001FCu,
+    0xFE001FCu, 0xFE001FCu, 0xFE001FCu, 0xFE001FCu, 0xFE001FCu, 0xFE001FCu, 0xFE003FCu, 0xFE003FCu, 0xFE003FCu, 0xFE003F8u, 0xFF003F8u, 0x7F003F8u,
+    0x7F007F8u, 0x7F80FF0u, 0x7FC1FF0u, 0x3FFFFE0u, 0x3FFFFE0u, 0x1FFFFC0u, 0xFFFFC0u, 0x7FFF80u, 0x3FFF00u, 0xFFC00u, 0x1C000u, 0x0u,
+    0x0u, 0x0u, 0x1FFF8u, 0xFFFF8u, 0x1FFFF8u, 0x3FFFF8u, 0x7FFFF8u, 0xFFFFF8u, 0xFFFFF8u, 0x1FFFFF8u, 0x1FE03F8u, 0x1FE03F8u,
+    0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FC03F8u, 0x1FE03F8u, 0xFF83F8u, 0xFFFFF8u,
+    0x7FFFF8u, 0x7FFFF8u, 0x3FFFF8u, 0x1FFFF8u, 0x1FFFF8u, 0x1FFFF8u, 0x1FC3F8u, 0x3FC3F8u, 0x3FC3F8u, 0x3F83F8u, 0x7F83F8u, 0x7F83F8u,
+    0x7F03F8u, 0xFF03F8u, 0xFF03F8u, 0xFE03F8u, 0x1FE03F8u, 0x1FE03F8u, 0x3FC03F8u, 0x3FC03F8u, 0x3FC03F8u, 0x7F803F8u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0x3FFFFFEu, 0x3FFFFFEu, 0x3FFFFFEu, 0x3FFFFFEu, 0x3FFFFFEu, 0x3FFFFFEu, 0x3FFFFFEu, 0x3FFFFFCu, 0x1FC00u, 0x1FC00u,
+    0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u,
+    0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u,
+    0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0xFE000FEu, 0xFE000FEu, 0xFF001FEu, 0xFF001FEu, 0x7F001FEu, 0x7F001FCu, 0x7F001FCu, 0x7F803FCu, 0x3F803FCu, 0x3F803F8u,
+    0x3F803F8u, 0x3F803F8u, 0x3FC07F8u, 0x1FC07F0u, 0x1FC07F0u, 0x1FC07F0u, 0x1FC07F0u, 0xFE0FF0u, 0xFE0FE0u, 0xFE0FE0u, 0xFE0FE0u, 0x7F0FC0u,
+    0x7F1FC0u, 0x7F1FC0u, 0x7F1FC0u, 0x3F1F80u, 0x3F9F80u, 0x3F9F80u, 0x3FBF80u, 0x3FBF80u, 0x1FBF00u, 0x1FFF00u, 0x1FFF00u, 0x1FFF00u,
+    0xFFE00u, 0xFFE00u, 0xFFE00u, 0xFFE00u, 0x7FC00u, 0x7FC00u, 0x7FC00u, 0x7FC00u, 0x7FC00u, 0x3F800u, 0x0u, 0x0u,
+    0x0u, 0x0u, 0x7F800FEu, 0x7F801FEu, 0x7F801FEu, 0x3FC01FEu, 0x3FC03FCu, 0x1FC03FCu, 0x1FC03F8u, 0x1FE03F8u, 0xFE07F8u, 0xFE07F0u,
+    0xFF07F0u, 0x7F07F0u, 0x7F0FE0u, 0x7F0FE0u, 0x3F8FE0u, 0x3F9FC0u, 0x3F9FC0u, 0x1F9FC0u, 0x1FDF80u, 0x1FFF80u, 0xFFF80u, 0xFFF00u,
+    0x7FF00u, 0x7FE00u, 0x7FE00u, 0x3FE00u, 0x3FC00u, 0x3FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u,
+    0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x1FC00u, 0x0u, 0x0u};
+constexpr float kCityAdvance[15]={32.762f, 30.943f, 31.378f, 27.394f, 26.651f, 32.173f, 33.595f, 16.260f, 26.779f, 33.531f, 33.082f, 30.546f, 30.008f, 31.776f, 30.008f};
+constexpr float kCityTrack=0.06f*float(kCityFontCap);   // Laufweite, steckt in kCityAdvance
 constexpr int kCityText[6][8]={{13,10,11,6,3,11,-1,-1},{9,0,2,6,6,3,11,-1},{1,3,4,10,11,3,-1,-1},
                                {0,4,12,3,11,-1,-1,-1},{10,11,7,5,7,9,0,8},{13,3,14,11,0,-1,-1,-1}};
 int cityTextLength(int text){int n=0;while(n<8&&kCityText[text][n]>=0)++n;return n;}
-bool cityGlyphBit(int glyph,int row,int col){const int b=row*5+col;return b<32?((kCityGlyph[glyph][0]>>b)&1u)!=0:((kCityGlyph[glyph][1]>>(b-32))&1u)!=0;}
-struct CityLabelBox{float left,top,width,height,px;};
+float cityTextWidth(int text){float w=0;for(int g=0;g<cityTextLength(text);++g)w+=kCityAdvance[kCityText[text][g]];return w-kCityTrack;}
+// Ein Punkt der Vorlage: x ab Textanfang, y ab oberster Zeile (beides in Vorlagen-Einheiten).
+bool cityFontAt(int text,float x,float y){
+    if(x<0.0f||y<0.0f||y>=float(kCityFontRows))return false;
+    const int row=int(y),len=cityTextLength(text);
+    float pen=0.0f;
+    for(int g=0;g<len;++g){
+        const int glyph=kCityText[text][g];
+        if(x<pen+kCityAdvance[glyph]||g==len-1){
+            const int col=int(x-pen);
+            return col>=0&&col<32&&((kCityFont[glyph*kCityFontRows+row]>>col)&1u)!=0;
+        }
+        pen+=kCityAdvance[glyph];
+    }
+    return false;
+}
+struct CityLabelBox{float left,top,width,height,scale,padX,padY;};
 // Kästchen 0 = Original-Seite (in der Ecke), 1 = bearbeitete Seite (gleich neben der Trennlinie, wandert mit).
 // Linie eher senkrecht: beide unten; eher waagerecht: beide links. Alles in Pixeln des Bildes. Kommt die Linie
 // an den Rand, fährt die Beschriftung mit aus dem Bild hinaus (sie bleibt immer auf ihrer Seite der Linie).
-void cityLabelLayout(int style,float cs,float sn,float pu,float pv,float imgL,float imgT,float imgW,float imgH,CityLabelBox out[2]){
-    const float px=std::max(2.0f,std::round(imgH/360.0f));
-    const float m=4.0f*px,h=11.0f*px;
+// Versalhoehe 2,6 % der Bildhoehe (1440p: 37 px); die Box hat links/rechts 40 %, oben/unten 25 % davon Rand.
+// Veyra City: regL/regR = waagerechter Bereich fuer die Ecken (Hochformat-Streifen); sonst das ganze Bild.
+void cityLabelLayout(int style,float cs,float sn,float pu,float pv,float imgL,float imgT,float imgW,float imgH,CityLabelBox out[2],
+                     float regL=-1.0f,float regR=-1.0f){
+    const float cap=std::max(10.0f,std::round(imgH*0.026f));
+    const float sc=cap/float(kCityFontCap);
+    const float padX=std::round(cap*0.4f),padY=std::round(cap*0.25f);
+    const float m=std::round(cap*0.6f),h=std::ceil(float(kCityFontRows)*sc)+2.0f*padY;
     float w[2];
-    for(int k=0;k<2;++k)w[k]=float(cityTextLength((style-1)*2+k))*6.0f*px+5.0f*px;
-    const float imgR=imgL+imgW,imgB=imgT+imgH;
+    for(int k=0;k<2;++k)w[k]=std::ceil(cityTextWidth((style-1)*2+k)*sc)+2.0f*padX;
+    const float imgB=imgT+imgH;
+    const float cornerL=regR>regL&&regL>=0.0f?regL:imgL,cornerR=regR>regL&&regL>=0.0f?regR:imgL+imgW;
     float bl,bt,al,at;
     if(std::abs(cs)>=std::abs(sn)){
         bt=at=imgB-m-h;
         const float v=(bt+h*.5f-imgT)/imgH;const float u=pu-(v-pv)*sn/cs;const float xl=imgL+u*imgW;
-        if(cs>0){bl=std::min(imgL+m,xl-m-w[0]);al=xl+m;}else{bl=std::max(imgR-m-w[0],xl+m);al=xl-m-w[1];}
+        if(cs>0){bl=std::min(cornerL+m,xl-m-w[0]);al=xl+m;}else{bl=std::max(cornerR-m-w[0],xl+m);al=xl-m-w[1];}
     }else{
-        bl=al=imgL+m;
+        bl=al=cornerL+m;
         const float u=(al+w[1]*.5f-imgL)/imgW;const float v=pv-(u-pu)*cs/sn;const float yl=imgT+v*imgH;
         if(sn>0){bt=std::min(imgT+m,yl-m-h);at=yl+m;}else{bt=std::max(imgB-m-h,yl+m);at=yl-m-h;}
     }
-    out[0]={bl,bt,w[0],h,px};out[1]={al,at,w[1],h,px};
+    out[0]={bl,bt,w[0],h,sc,padX,padY};out[1]={al,at,w[1],h,sc,padX,padY};
 }
 }
 namespace veyra::engine {
@@ -1142,39 +1228,87 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             }
             // Veyra City: Beschriftung beider Seiten (Schalter "Beschriftung im Bild"), Stil in Bits 20..21.
             const int labelStyle=(comparison>>20)&3;
+            float labelSpan0=0.0f,labelSpan1=0.0f;   // Veyra City: Hochformat-Streifen der Beschriftung (0/0 = ganzes Bild)
             if(compareKind==2&&labelStyle>0){
                 const bool hdr10L=graph.hdr10Output(),scRgbL=!hdr10L&&graph.hdrOutput();
                 const float inkV=hdr10L?0.58f:scRgbL?2.5f:0.95f,backV=scRgbL?0.003f:0.07f;
                 const float ink[4]{inkV,inkV,inkV,1.0f},back[4]{backV,backV,backV,1.0f};
                 CityLabelBox boxes[2];
-                cityLabelLayout(labelStyle,cmpCos,cmpSin,cmpPu,cmpPv,cmpL,cmpT,cmpW,cmpH,boxes);
+                // Veyra City: "Nur im Hochformat-Bereich" - Beschriftung im 9:16-Streifen (Ecken und Zuschnitt).
+                float regL=cmpL,regR=cmpL+cmpW;
+                labelSpan0=0.0f;labelSpan1=0.0f;
+                if(compareLabelsInVertical().load()&&cmpW>1.0f&&cmpH>1.0f){
+                    uint32_t sl=0,sw=uint32_t(cmpW);
+                    verticalCropSpan(uint32_t(cmpW+0.5f),uint32_t(cmpH+0.5f),verticalCropCenter().load(),sl,sw);
+                    if(sw<uint32_t(cmpW+0.5f)){
+                        labelSpan0=float(sl)/cmpW;labelSpan1=float(sl+sw)/cmpW;
+                        regL=cmpL+float(sl);regR=regL+float(sw);
+                    }
+                }
+                cityLabelLayout(labelStyle,cmpCos,cmpSin,cmpPu,cmpPv,cmpL,cmpT,cmpW,cmpH,boxes,regL,regR);
                 std::vector<D3D12_RECT> backRects,inkRects;
-                // Nur im Bild zeichnen - was über den Bildrand hinausgeht, wird abgeschnitten.
-                const LONG clipL=std::clamp<LONG>(LONG(cmpL),0,cmpBufW),clipT=std::clamp<LONG>(LONG(cmpT),0,cmpBufH);
-                const LONG clipR=std::clamp<LONG>(LONG(cmpL+cmpW),0,cmpBufW),clipB=std::clamp<LONG>(LONG(cmpT+cmpH),0,cmpBufH);
+                // Nur im Bild (bzw. im Hochformat-Streifen) zeichnen - was darueber hinausgeht, wird abgeschnitten.
+                const LONG clipL=std::clamp<LONG>(LONG(regL),0,cmpBufW),clipT=std::clamp<LONG>(LONG(cmpT),0,cmpBufH);
+                const LONG clipR=std::clamp<LONG>(LONG(regR),0,cmpBufW),clipB=std::clamp<LONG>(LONG(cmpT+cmpH),0,cmpBufH);
                 auto clip=[&](LONG l,LONG t,LONG r,LONG b,std::vector<D3D12_RECT>& to){
                     const D3D12_RECT c{std::clamp<LONG>(l,clipL,clipR),std::clamp<LONG>(t,clipT,clipB),std::clamp<LONG>(r,clipL,clipR),std::clamp<LONG>(b,clipT,clipB)};
                     if(c.right>c.left&&c.bottom>c.top)to.push_back(c);
                 };
+                // Schrift Punkt fuer Punkt aus der Vorlage (4 Abtastungen je Bildpunkt, ab 2 gesetzt), als
+                // Laeufe je Zeile; gleiche Laeufe in aufeinanderfolgenden Zeilen werden ein Rechteck.
+                struct Open{int x0,x1,y0;bool seen;};
+                std::vector<Open> open;
+                std::vector<std::pair<int,int>> runs;
                 for(int k=0;k<2;++k){
                     const auto& bx=boxes[k];
-                    const LONG px=LONG(bx.px),x0=LONG(std::lround(bx.left)),y0=LONG(std::lround(bx.top));
-                    clip(x0,y0,x0+LONG(std::lround(bx.width)),y0+LONG(std::lround(bx.height)),backRects);
-                    const int text=(labelStyle-1)*2+k,len=cityTextLength(text);
-                    for(int g=0;g<len;++g)for(int r=0;r<7;++r){
-                        int c=0;
-                        while(c<5){
-                            if(!cityGlyphBit(kCityText[text][g],r,c)){++c;continue;}
-                            const int c0=c;while(c<5&&cityGlyphBit(kCityText[text][g],r,c))++c;
-                            const LONG gx=x0+3*px+LONG(g*6)*px,gy=y0+2*px+LONG(r)*px;
-                            clip(gx+LONG(c0)*px,gy,gx+LONG(c)*px,gy+px,inkRects);
+                    const LONG bx0=LONG(std::lround(bx.left)),by0=LONG(std::lround(bx.top));
+                    if(bx0>=clipR||by0>=clipB||bx0+LONG(bx.width)<=clipL||by0+LONG(bx.height)<=clipT)continue;
+                    clip(bx0,by0,bx0+LONG(std::lround(bx.width)),by0+LONG(std::lround(bx.height)),backRects);
+                    const LONG x0=bx0+LONG(bx.padX),y0=by0+LONG(bx.padY);
+                    const int text=(labelStyle-1)*2+k;
+                    const int tw=int(bx.width-2.0f*bx.padX),th=int(bx.height-2.0f*bx.padY);
+                    const float inv=1.0f/bx.scale;
+                    auto emit=[&](const Open& o,int yEnd){
+                        clip(x0+o.x0,y0+o.y0,x0+o.x1,y0+yEnd,inkRects);
+                    };
+                    open.clear();
+                    for(int y=0;y<=th;++y){
+                        runs.clear();
+                        if(y<th){
+                            int start=-1;
+                            for(int x=0;x<=tw;++x){
+                                bool on=false;
+                                if(x<tw){
+                                    int n=0;
+                                    for(int sy=0;sy<2;++sy)for(int sx=0;sx<2;++sx)
+                                        n+=cityFontAt(text,(float(x)+0.25f+0.5f*float(sx))*inv,(float(y)+0.25f+0.5f*float(sy))*inv)?1:0;
+                                    on=n>=2;
+                                }
+                                if(on&&start<0)start=x;
+                                if(!on&&start>=0){runs.push_back({start,x});start=-1;}
+                            }
+                        }
+                        for(auto& o:open)o.seen=false;
+                        for(const auto& r:runs){
+                            bool found=false;
+                            for(auto& o:open)if(!o.seen&&o.x0==r.first&&o.x1==r.second){o.seen=true;found=true;break;}
+                            if(!found)open.push_back({r.first,r.second,y,true});
+                        }
+                        for(size_t i=0;i<open.size();){
+                            if(!open[i].seen){emit(open[i],y);open[i]=open.back();open.pop_back();}else ++i;
                         }
                     }
                 }
                 if(!backRects.empty())list->ClearRenderTargetView(rtv,back,UINT(backRects.size()),backRects.data());
                 if(!inkRects.empty())list->ClearRenderTargetView(rtv,ink,UINT(inkRects.size()),inkRects.data());
             }
-            if(compareKind==2)captureCompare[7]=float(labelStyle);
+            // Veyra City: Stil (Bits 0..1) und Hochformat-Streifen der Beschriftung (je 10 Bit, Anteile der
+            // Bildbreite; 0/0 = ganzes Bild) zusammen in einem Wert - ganze Zahlen bis 2^22, exakt als float.
+            if(compareKind==2){
+                const uint32_t a=uint32_t(std::lround(std::clamp(labelSpan0,0.0f,1.0f)*1023.0f));
+                const uint32_t b=uint32_t(std::lround(std::clamp(labelSpan1,0.0f,1.0f)*1023.0f));
+                captureCompare[7]=float(uint32_t(labelStyle)+4u*(a*1024u+b));
+            }
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
         }
     }

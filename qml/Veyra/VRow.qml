@@ -10,15 +10,20 @@ Item {
     property string hint: ""
     property color hintColor: Theme.t3
     property string value: ""
+    // Veyra City: Unter-Einstellung (aufgeklappte Feinregler) - ein Stern in der Akzentfarbe vor dem Namen.
+    property bool bullet: false
     // Narrow panels with a wide control (导出 输出设置): the hint runs under the
     // whole row instead of being squeezed beside the control.
     property bool hintBelow: false
     // Width left for the label and hint beside the control.
     readonly property real textRoom: width - slot.visibleControlWidth - (value.length ? 52 : 0) - 12
-    readonly property bool stacked: width > 0 && textRoom < Math.min(170, labelMetrics.advanceWidth(label))
+    // Veyra City: Zeilen mit Schieberegler stehen immer untereinander - oben der Name, darunter die
+    // Beschreibung und darunter der Regler über die ganze Breite (übersichtlicher, überall gleich).
+    readonly property bool sliderRow: valueSlider !== null
+    readonly property bool stacked: sliderRow || (width > 0 && textRoom < Math.min(170, labelMetrics.advanceWidth(label)))
     // Longer translations widen the control; a long hint left beside it would be
     // squeezed into a narrow column, so it also runs under the row then.
-    readonly property bool hintUnder: hint.length > 0 && (hintBelow
+    readonly property bool hintUnder: hint.length > 0 && !sliderRow && (hintBelow
         || (width > 0 && !stacked && textRoom < 160 && hintMetrics.advanceWidth(hint) > textRoom * 2))
     FontMetrics { id: labelMetrics; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody }
     FontMetrics { id: hintMetrics; font.family: Theme.fontUi; font.pixelSize: 11 }
@@ -59,7 +64,21 @@ Item {
             // and a layout with no filling child cannot grow, which left the control
             // beside the label instead of at the row's right edge.
             // Grow the row for long labels instead of hiding translated text.
-            Text { Layout.fillWidth: true; Layout.minimumWidth: 0; text: row.label; color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; wrapMode: Text.Wrap }
+            Text {
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                // Veyra City: Stern vor Unter-Einstellungen (ohne Rich-Text, damit der Name unverändert bleibt).
+                // [144]: der Stern steht links vor der Zeile im Einzug, der Name bündig mit dem Regler.
+                text: row.label; color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; wrapMode: Text.Wrap
+                Text {
+                    id: bulletMark
+                    visible: row.bullet
+                    x: -implicitWidth - 8
+                    y: 1
+                    text: "\u2605"
+                    color: Theme.accent
+                    font.family: Theme.fontUi; font.pixelSize: Theme.fsBody - 1
+                }
+            }
             Text {
                 visible: row.hint.length > 0 && !row.hintUnder
                 text: row.hint
@@ -84,6 +103,15 @@ Item {
             implicitHeight: childrenRect.height
             Layout.preferredWidth: visibleControlWidth
             Layout.preferredHeight: childrenRect.height
+            // Veyra City: untereinander steht der Regler über die ganze Breite (neben der Zahl).
+            Layout.fillWidth: row.sliderRow
+        }
+        Binding {
+            target: row.valueSlider
+            property: "width"
+            value: slot.width
+            when: row.sliderRow && slot.width > 0
+            restoreMode: Binding.RestoreBindingOrValue
         }
         // A row whose control is a slider: its number can be clicked and typed.
         VSliderValue {

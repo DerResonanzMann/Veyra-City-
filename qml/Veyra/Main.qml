@@ -150,7 +150,8 @@ Window {
         videoHost.syncRect()
     }
     onPageChanged: {
-        if (onboarding.visible) onboarding.close()
+        // Veyra City [145]: Seitenwechsel der Kurzanleitung selbst (pageSwitch) beenden sie nicht.
+        if (onboarding.visible && !onboarding.pageSwitch) onboarding.close()
         if (page === "node" && veyra.nodeMode !== 1) {
             veyra.nodeMode = 1
             if (veyra.nodeMode !== 1) { page = "pro"; return }
@@ -516,6 +517,8 @@ Window {
             onRequestPage: p => root.goPage(p)
             onRequestSponsor: root.showSponsor()
             onRequestGuide: dialogs.openCaptureGuide()
+            // Veyra City [141]: die Kurzanleitung beginnt mit der Veyra-City-Tour; an ihrem Ende geht es auf
+            // Wunsch mit der Capture-Anleitung weiter.
             onRequestOnboarding: if (root.page === "home" && dialogs.dialog === "") onboarding.start()
         }
         MinimalPage {
@@ -556,6 +559,7 @@ Window {
                 onRequestDialog: key => dialogs.open(key)
                 onRequestGuide: dialogs.openCaptureGuide()
                 onRequestDiagnostics: perfDialog.open()
+                onRequestCityTour: onboarding.startAt(onboarding.firstCityStep, true)   // Veyra City [144]: nur die Veyra-City-Schritte
                 onRequestControllerPanel: root.toggleControllerPanel()
                 onRequestNrTuning: (idx, tab) => nrTuningWindow.openLayer(idx, tab)
                 onRequestSettingsSection: sec => {
@@ -609,8 +613,13 @@ Window {
         }
         Loader {
             id: settingsLoader
-            active: root.page === "set" || root.shownPage === "set" || root.leavingPage === "set"
+            // Veyra City [149]: die Einstellungen bleiben nach dem ersten Öffnen geladen und werden kurz nach dem
+            // Start im Hintergrund vorgeladen - Esc wechselt dann ohne Wartezeit (vorher jedes Mal neu aufgebaut).
+            property bool keepLoaded: false
+            active: keepLoaded || root.page === "set" || root.shownPage === "set" || root.leavingPage === "set"
+            asynchronous: keepLoaded && root.page !== "set"
             onLoaded: {
+                Qt.callLater(() => { settingsLoader.keepLoaded = true })
                 if (root.settingsSection.length > 0) item.section = root.settingsSection
             }
             sourceComponent: SettingsPage {
@@ -650,6 +659,17 @@ Window {
         }
     }
 
+    // Veyra City [142]: die Kurzanleitung startet von selbst, bis "Beim nächsten Mal nicht mehr anzeigen"
+    // angehakt ist (cityTourDone) - kurz nach dem Start, auf der Startseite.
+    Timer {
+        id: guideAutoStart
+        interval: 1500
+        running: veyra.preferences.cityTourDone !== true
+        onTriggered: {
+            if (veyra.preferences.cityTourDone === true || onboarding.visible) return
+            if (root.page === "home" && dialogs.dialog === "") onboarding.start()
+        }
+    }
     OnboardingGuide {
         id: onboarding
         parent: root.contentItem
@@ -669,15 +689,28 @@ Window {
             savedCaptureScroll = dialogs.captureSettings ? dialogs.captureSettings.bodyViewport.contentY : 0
             savedHomeScroll = homePage.sourceViewport.contentY
         }
+        // Veyra City [145]: die Schritte im Pro-Modus wechseln wirklich auf die Pro-Seite (sonst hat das Video
+        // keinen Platz und der Vergleich ist nicht zu sehen); die Schritte davor wieder auf die Startseite.
+        function switchPage(p) {
+            if (root.page === p || (p === "pro" && (root.page === "node" || veyra.nodeMode === 1))) return
+            pageSwitch = true
+            root.goPage(p)
+            pageSwitch = false
+        }
         onStepRequested: step => {
-            // Only the displayed page changes. The player, remembered page and
-            // native video window stay in the same state as on the home page.
-            if (step.tab) {
+            // Veyra City [142]: Willkommen - Startseite ohne Dialog.
+            if (step.home) {
+                dialogs.close()
+                switchPage("home")
+                root.shownPage = "home"
+            } else if (step.tab) {
                 proLoader.keepLoaded = true
                 dialogs.close()
+                switchPage("pro")
                 if (root.proPage) root.proPage.showOnboardingStep(step)
                 root.shownPage = "pro"
             } else {
+                switchPage("home")
                 root.shownPage = "home"
                 dialogs.dialog = step.target === "capture" ? "" : "capture"
             }
@@ -686,8 +719,10 @@ Window {
             dialogs.close()
             if (dialogs.captureSettings) dialogs.captureSettings.bodyViewport.contentY = savedCaptureScroll
             homePage.sourceViewport.contentY = savedHomeScroll
-            root.shownPage = "home"
-            if (root.proPage && savedProView) root.proPage.restoreOnboardingView(savedProView)
+            // Veyra City [145]: die Seite zeigen, auf der man wirklich ist - vorher sprang die Anzeige immer auf
+            // die Startseite, auch wenn man im Pro-Modus war, und das Video blieb über der Startseite hängen.
+            root.shownPage = root.page
+            if (root.proPage && savedProView) root.proPage.restoreOnboardingView(savedProView, finished)
         }
         onClosed: if (root.page === "home" && dialogs.dialog === "") homePage.onboardingEntry.forceActiveFocus()
     }
@@ -921,6 +956,7 @@ Window {
         onTriggered: {
             if (!root.fullscreen || !root.fullControls) return
             if (fullBar.hovered || fullBar.menuOpen || fullBar.interacting || root.test.fullBar === "shown") { restart(); return }
+            if (capBar.hovered || capBar.menuOpen) { restart(); return }   // Veyra City [153]: Aufnahme-Leiste oben
             root.fullControls = false
             veyra.logUi("ui-fullscreen", "controls hidden; video and subtitles only")
         }
@@ -1225,6 +1261,7 @@ Window {
             if (chord === veyra.shortcuts.screenshot) veyra.takeScreenshot()
             if (chord === veyra.shortcuts.record) veyra.toggleRecording("shortcut")
             if (chord === veyra.shortcuts.replay) veyra.saveReplay("shortcut")
+            if (chord === veyra.shortcuts.gif && root.proPage) root.proPage.requestGif()   // Veyra City [149]
             if (root.ps5InputLocked && root.playbackShortcutInputAllowed && chord === veyra.shortcuts.toggleGameSub)
                 root.toggleGameSub()
             if (root.ps5InputLocked && root.playbackShortcutInputAllowed && chord === veyra.shortcuts.toggleNpcMode)
@@ -1364,6 +1401,111 @@ Window {
         onRequestMove: if (!root.fullscreen && !root.maximized) root.startSystemMove()
         onActivity: root.pointerActivity()
     }
+    // Veyra City [153]: die Aufnahme-Leiste (Screenshot, Aufnahme, Sofortwiederholung, GIF …) auch im Vollbild,
+    // oben in der Mitte. Wie die Wiedergabe-Leiste ein eigenes kleines Fenster über dem Video (das native
+    // Videofenster liegt sonst über allem); sie erscheint und verschwindet mit ihr. Die Leiste selbst wird aus
+    // dem Profi-Kopf hierher umgehängt und beim Verlassen des Vollbilds zurück.
+    Window {
+        id: capBar
+        objectName: "fullscreenCaptureBar"
+        transientParent: root
+        flags: Qt.Tool | Qt.FramelessWindowHint
+        color: "transparent"
+        readonly property Item bar: root.proPage ? root.proPage.captureBar : null
+        readonly property bool hosting: root.fullscreen && bar !== null && root.page !== "home" && root.page !== "set"
+        // [154]: wie das Dock nur, wenn die Maus oben ist (das Dock ist offen) - nicht bei jeder Mausbewegung.
+        readonly property bool want: hosting && dock.opened && !root.fullLocked && dialogs.dialog === ""
+                                     && !root.onboardingActive && !screenCrop.editing
+        onHostingChanged: {
+            if (root.proPage) root.proPage.hostCaptureBar(hosting ? capPill : null)
+            veyra.logUi("ui-fullscreen", "capture bar hosted=" + hosting)
+        }
+        readonly property bool hovered: capHover.hovered
+        // Offene Menüs und Tipps der Leiste (Popups in diesem Fenster) - halten die Leiste offen.
+        property rect popupRect: Qt.rect(0, 0, 0, 0)
+        readonly property bool menuOpen: popupRect.width > 0
+        readonly property int barHeight: Math.round(44 * dock.dockScale)   // [155]: so hoch wie das Dock
+        readonly property int menuRoom: 460   // Platz unter der Leiste für aufklappende Menüs
+        width: Math.max(200, Math.min(root.width - 32, (bar ? bar.implicitWidth : 600) + 24))
+        height: barHeight + menuRoom
+        // [154]: in derselben Reihe wie das Dock (mittig zu ihm), daneben statt darunter. Nur wenn das Dock
+        // selbst in der Mitte steht (oder kein Platz daneben ist), rutscht die Leiste unter das Dock.
+        readonly property real centred: Math.round((root.width - width) / 2)
+        readonly property real beside: dock.dockPosition === "right" ? Math.min(centred, dock.barLeft - 12 - width)
+                                     : dock.dockPosition === "left" ? Math.max(centred, dock.barRight + 12) : -1
+        readonly property bool besideFits: dock.dockPosition !== "center" && beside >= 8 && beside + width <= root.width - 8
+        x: root.x + (besideFits ? beside : centred)
+        y: root.y + (besideFits ? Math.round(8 + (dock.barBottom - 8) / 2 - barHeight / 2) : Math.round(dock.barBottom + 8))
+        property real fade: want ? 1 : 0
+        Behavior on fade { NumberAnimation { duration: Theme.d(190); easing.type: Easing.OutCubic } }
+        visible: hosting && (want || fade > 0.01)
+        onVisibleChanged: if (visible) syncMask()
+        function syncMask() { veyra.setWindowMask(capBar, Qt.rect(0, 0, width, barHeight), capPill.radius, popupRect) }
+        onWidthChanged: syncMask()
+        onPopupRectChanged: syncMask()
+        // Nach einem Klick in die Leiste bekommt das Hauptfenster die Tastatur zurück (Tasten wie F7, Esc),
+        // außer solange ein Menü offen ist.
+        onActiveChanged: if (active) capGiveBack.restart()
+        Timer {
+            id: capGiveBack
+            interval: 400
+            onTriggered: {
+                if (!capBar.active) return
+                if (capBar.menuOpen) { restart(); return }
+                root.requestActivate()
+            }
+        }
+        Timer {
+            interval: 120
+            repeat: true
+            running: capBar.visible
+            onTriggered: {
+                const ov = capPill.overlayItem
+                let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+                if (ov) for (let i = 0; i < ov.children.length; ++i) {
+                    const c = ov.children[i]
+                    if (!c.visible || c.opacity <= 0.01 || c.width <= 0 || c.height <= 0) continue
+                    const p = c.mapToItem(null, 0, 0)
+                    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y)
+                    x1 = Math.max(x1, p.x + c.width); y1 = Math.max(y1, p.y + c.height)
+                }
+                const r = x1 > x0 ? Qt.rect(Math.floor(x0) - 8, Math.floor(y0) - 8, Math.ceil(x1 - x0) + 16, Math.ceil(y1 - y0) + 16)
+                                  : Qt.rect(0, 0, 0, 0)
+                if (r.x !== capBar.popupRect.x || r.y !== capBar.popupRect.y || r.width !== capBar.popupRect.width || r.height !== capBar.popupRect.height) {
+                    const wasOpen = capBar.menuOpen
+                    capBar.popupRect = r
+                    // [154]: offenes Menü hält das Dock offen; nach dem Schließen fährt es ein, wenn die Maus weg ist.
+                    if (capBar.menuOpen) dock.open()
+                    else if (wasOpen && !capBar.hovered) dock.leave()
+                }
+            }
+        }
+        Rectangle {
+            id: capPill
+            objectName: "fullscreenCaptureBarPill"
+            readonly property Item overlayItem: Overlay.overlay
+            width: capBar.width
+            height: capBar.barHeight
+            radius: Math.round(Theme.barRadius * dock.dockScale)   // [155]: wie das (skalierte) Dock
+            color: Theme.barSolid
+            border.color: Theme.barLine
+            border.width: 1
+            opacity: capBar.fade
+            transform: Translate { y: (1 - capBar.fade) * -14 }
+            HoverHandler {
+                id: capHover
+                property point last: Qt.point(-1, -1)
+                // [154]: die Leiste hält das Dock (und damit sich selbst) offen, solange die Maus auf ihr ist.
+                onHoveredChanged: if (hovered) dock.open(); else if (!capBar.menuOpen) dock.leave()
+                onPointChanged: {
+                    const p = point.scenePosition
+                    if (Math.abs(p.x - last.x) < 1 && Math.abs(p.y - last.y) < 1) return
+                    last = p
+                    root.pointerActivity()
+                }
+            }
+        }
+    }
     // The cinema / fullscreen pill can be hidden for games (capture card, streams); the
     // dock's eye brings it back. Remembered across sessions.
     readonly property bool pillHidden: veyra.preferences.cinePillHidden === true
@@ -1430,6 +1572,10 @@ Window {
     Shortcut { sequence: veyra.shortcuts.screenshot; enabled: !root.capturingShortcut; onActivated: veyra.takeScreenshot() }
     Shortcut { sequence: veyra.shortcuts.record; autoRepeat: false; enabled: !root.capturingShortcut; onActivated: veyra.toggleRecording("shortcut") } // a held key must not toggle at the repeat rate
     Shortcut { sequence: veyra.shortcuts.replay; autoRepeat: false; enabled: !root.capturingShortcut; onActivated: veyra.saveReplay("shortcut") }
+    // Veyra City [149]: GIF aus der Sofortwiederholung per Taste (wie der GIF-Knopf oben).
+    Shortcut { sequence: veyra.shortcuts.gif || ""; autoRepeat: false; enabled: !root.capturingShortcut && root.proPage !== null; onActivated: root.proPage.requestGif() }
+    // Veyra City [149]: Einstellungen 5 s nach dem Start im Hintergrund vorladen (Esc ohne Wartezeit).
+    Timer { interval: 5000; running: true; onTriggered: settingsLoader.keepLoaded = true }
     Shortcut {
         sequence: veyra.shortcuts.toggleGameSub || ""
         context: Qt.WindowShortcut
@@ -1567,7 +1713,8 @@ Window {
         property bool on: false
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 12
+        // Veyra City: unter der Kopfzeile, damit die Symbole frei bleiben (Vollbild: oben wie bisher).
+        anchors.topMargin: root.fullscreen ? 12 : 66 + root.topChromeInset
         // Over the picture: cut out of the video window.
         objectName: "videoCover"
         property real coverRadius: 9
@@ -1590,7 +1737,8 @@ Window {
             toast.on = true
             toastTimer.restart()
         }
-        Timer { id: toastTimer; interval: toast.isWarning ? 6500 : 2600; onTriggered: toast.on = false }
+        // Veyra City: länger sichtbar (Hinweis 5 s, Fehler 7 s, Warnung 8 s).
+        Timer { id: toastTimer; interval: toast.isWarning ? 8000 : toast.isError ? 7000 : 5000; onTriggered: toast.on = false }
         Text {
             id: toastText
             anchors.centerIn: parent
@@ -1773,6 +1921,8 @@ Window {
                 root.toggleFullscreen()
         }
         function onNavigate(p) {
+            // Veyra City [145]: öffnet die Kurzanleitung das Beispielbild, bleibt sie offen.
+            if (onboarding.visible && onboarding.pageSwitch) { if (p === "pro") root.goPage("pro"); return }
             onboarding.close()
             // A dialog key opens the dialog; anything else is a page.
             if (p === "network" || p === "capture" || p === "ps5" || p === "moonlight" || p === "xbox" || p === "screen"

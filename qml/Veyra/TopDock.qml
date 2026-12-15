@@ -87,6 +87,12 @@ Item {
     }
 
     function open() { retract.stop(); if (!locked) opened = true }
+    // Veyra City [154]: die Aufnahme-Leiste im Vollbild (eigenes Fenster) hält das Dock offen, solange die Maus
+    // auf ihr ist, und lässt es danach wie hier einfahren. Sichtbare Kante der Leiste (Fensterkoordinaten).
+    function leave() { if (!barHover.hovered) retract.restart() }
+    readonly property real barLeft: x + barX + bar.width * (1 - dockScale) / 2
+    readonly property real barRight: barLeft + bar.width * dockScale
+    readonly property real barBottom: 8 + bar.height * dockScale
     // Fullscreen lock (Ctrl+L): the pointer no longer brings the dock down.
     property bool locked: false
     // Retract 450ms after the pointer leaves, exactly like closeDock().
@@ -107,14 +113,16 @@ Item {
         anchors.topMargin: dockRoot.opened ? 8 : -(height * dockRoot.dockScale + 12)
         implicitWidth: content.implicitWidth + 20
         height: 44
-        radius: height / 2
+        // Veyra City [155]: derselbe Stil wie die Aufnahme-Leiste oben und die Wiedergabe-Leiste unten
+        // (gemeinsame Farben aus Theme, abgerundetes Rechteck statt Kapsel).
+        radius: Theme.barRadius
         antialiasing: true
-        color: Theme.dockBg
-        border.width: Theme.boxBorder
-        border.color: Theme.dockBorder
+        color: Theme.barSolid
+        border.width: 1
+        border.color: Theme.barLine
         // Over the picture on the cinema page: cut out of the video window.
         objectName: "videoCover"
-        property real coverRadius: height / 2
+        property real coverRadius: radius
         // .dock { transform: translate(-50%,-120%); transition: transform .55s spring }
         Behavior on anchors.topMargin {
             NumberAnimation { duration: Theme.d(550); easing.bezierCurve: Theme.spring }
@@ -179,7 +187,7 @@ Item {
             }
 
             // .dock-sep
-            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.tint(0.14) }
+            Rectangle { implicitWidth: 2; implicitHeight: 20; radius: 1; color: Theme.tint(0.4) }   // Veyra City [128]: Trennlinie deutlicher
 
             // .dock-items with the sliding .dock-ind behind the active button.
             Item {
@@ -273,7 +281,7 @@ Item {
                 }
             }
 
-            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.tint(0.14) }
+            Rectangle { implicitWidth: 2; implicitHeight: 20; radius: 1; color: Theme.tint(0.4) }   // Veyra City [128]: Trennlinie deutlicher
 
             // Show / hide the cinema pill (field request 2026-10-01). Only where the pill lives.
             Item {
@@ -412,38 +420,46 @@ Item {
                 VDot { anchors.centerIn: parent; off: !veyra.running; warn: veyra.captureRecovering }
             }
 
-            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.tint(0.14) }
+            Rectangle { implicitWidth: 2; implicitHeight: 20; radius: 1; color: Theme.tint(0.4) }   // Veyra City [128]: Trennlinie deutlicher
 
             // Window controls: minimize, maximize/restore, close.
             Repeater {
                 model: [
                     { id: "min", icon: "minus", tip: qsTr("最小化") },
-                    { id: "max", icon: "max", tip: dockRoot.maximized ? qsTr("还原") : qsTr("最大化") },
+                    // Veyra City: maximiert zeigt der Knopf zwei Fenster (zurücksetzen), sonst eins (maximieren).
+                    { id: "max", icon: dockRoot.maximized ? "copy" : "max", tip: dockRoot.maximized ? qsTr("还原") : qsTr("最大化") },
                     { id: "close", icon: "x", tip: qsTr("关闭") }
                 ]
                 delegate: Item {
                     id: wbtn
                     required property var modelData
                     objectName: "window-" + modelData.id
-                    implicitWidth: 30
+                    implicitWidth: 32
                     implicitHeight: 30
                     scale: wtap.pressed ? 0.86 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.d(450); easing.bezierCurve: Theme.spring } }
                     Rectangle {
                         anchors.fill: parent
                         radius: height / 2
-                        color: whover.hovered ? (wbtn.modelData.id === "close" ? Qt.rgba(0.92, 0.25, 0.25, Theme.light ? 0.16 : 0.22) : Theme.dockHover) : "transparent"
+                        // Veyra City: immer ein leichter Hintergrund, damit die Knöpfe auch ohne Maus gut zu sehen sind;
+                        // Schließen ist dauerhaft leicht rot.
+                        color: wbtn.modelData.id === "close"
+                               ? Qt.rgba(0.92, 0.25, 0.25, whover.hovered ? (Theme.light ? 0.30 : 0.45) : (Theme.light ? 0.12 : 0.18))
+                               : (whover.hovered ? Theme.dockHover : Theme.tint(0.18))
+                        border.width: 1
+                        border.color: wbtn.modelData.id === "close" ? Qt.rgba(0.92, 0.25, 0.25, 0.6) : Theme.tint(0.32)
                         Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                     }
                     VIcon {
                         anchors.centerIn: parent
                         name: wbtn.modelData.icon
-                        size: 13
-                        strokeWidth: Theme.light ? 1.8 : 1.7
-                        color: whover.hovered && wbtn.modelData.id === "close" ? Theme.err : Theme.dockFg
-                        opacity: whover.hovered ? 1.0 : (Theme.light ? 0.72 : 0.45)
+                        size: 16
+                        strokeWidth: 2.5
+                        // Veyra City [128]: kräftiger - volle Deckkraft und die hellste Textfarbe.
+                        color: wbtn.modelData.id === "close" ? (whover.hovered ? "#ffffff" : Qt.rgba(1.0, 0.62, 0.62, 1.0)) : Theme.t1
+                        opacity: 1.0
                         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
-                        scale: whover.hovered ? 1.32 : 1
+                        scale: whover.hovered ? 1.15 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.d(300); easing.bezierCurve: Theme.spring } }
                     }
                     Rectangle {
